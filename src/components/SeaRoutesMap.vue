@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type * as LeafletNS from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { feature } from 'topojson-client';
-import worldAtlas from 'world-atlas/countries-110m.json';
 import {
   Anchor,
   ArrowLeftRight,
@@ -506,7 +505,12 @@ function renderChokepoints() {
       iconSize: [0, 0],
     });
 
-    const marker = L.marker([cp.lat, lng], { icon, zIndexOffset: isOnRoute ? 700 : 200 });
+    const marker = L.marker([cp.lat, lng], {
+      icon,
+      alt: cp.name,
+      title: cp.name,
+      zIndexOffset: isOnRoute ? 700 : 200,
+    });
     const showPerm =
       isOnRoute && !tooCloseToEndpoint && (!isCompactViewport || cp.id !== 'babel');
     if (showPerm) {
@@ -574,7 +578,12 @@ function renderPorts() {
         </div>`,
         iconSize: [0, 0],
       });
-      const m = L.marker(coords, { icon: endpointIcon, zIndexOffset: 900 });
+      const m = L.marker(coords, {
+        icon: endpointIcon,
+        alt: tagText,
+        title: tagText,
+        zIndexOffset: 900,
+      });
       m.bindTooltip(
         `<span style="font-weight:700;color:#ffffff;font-size:11px;">${tagText}</span>`,
         {
@@ -716,6 +725,8 @@ function renderRoute(fitBounds = true) {
   renderPorts();
 }
 
+let wrapTimer: ReturnType<typeof setTimeout> | null = null;
+
 onMounted(async () => {
   if (!mapContainer.value) return;
   try {
@@ -731,43 +742,11 @@ onMounted(async () => {
     minZoom: 1,
     maxZoom: 12,
     worldCopyJump: false,
+    preferCanvas: true,
     zoomControl: true,
   });
 
   graticuleLayer = L.layerGroup().addTo(map);
-  for (let lat = -60; lat <= 60; lat += 30) {
-    L.polyline([[lat, -360], [lat, 540]], {
-      color: lat === 0 ? '#38bdf8' : '#1e3a5f',
-      weight: lat === 0 ? 1 : 0.6,
-      dashArray: lat === 0 ? '6 4' : '2 4',
-      opacity: 0.35,
-      interactive: false,
-    }).addTo(graticuleLayer);
-  }
-  for (let lng = -180; lng <= 360; lng += 30) {
-    L.polyline([[-75, lng], [80, lng]], {
-      color: '#1e3a5f',
-      weight: 0.6,
-      dashArray: '2 4',
-      opacity: 0.35,
-      interactive: false,
-    }).addTo(graticuleLayer);
-  }
-
-  const countriesGeoJson = feature(worldAtlas as any, (worldAtlas as any).objects.countries);
-  const wrappedFeatures = [
-    ...shiftGeoJsonLng(countriesGeoJson, -360).features,
-    ...(countriesGeoJson as any).features,
-    ...shiftGeoJsonLng(countriesGeoJson, 360).features,
-  ];
-  landLayer = L.geoJSON(
-    { type: 'FeatureCollection', features: wrappedFeatures } as any,
-    {
-      style: { color: '#2563eb', weight: 0.7, fillColor: '#0f2744', fillOpacity: 0.92 },
-      interactive: false,
-    }
-  ).addTo(map);
-
   nightLayer = L.layerGroup().addTo(map);
   oceansLayerGroup = L.layerGroup().addTo(map);
   routeLayerGroup = L.layerGroup().addTo(map);
@@ -782,13 +761,45 @@ onMounted(async () => {
     renderMeasure();
   });
 
+  const { default: worldAtlas } = await import('world-atlas/countries-110m.json');
+  const countriesGeoJson = feature(worldAtlas as any, (worldAtlas as any).objects.countries);
+  landLayer = L.geoJSON(countriesGeoJson as any, {
+    style: { color: '#2563eb', weight: 0.7, fillColor: '#0f2744', fillOpacity: 0.92 },
+    interactive: false,
+  }).addTo(map);
+
   updateTileLayer();
-  renderNightTerminator();
-  renderOceans();
   renderRoute(true);
+
+  wrapTimer = setTimeout(() => {
+    if (!map || !landLayer || !graticuleLayer) return;
+    landLayer.addData(shiftGeoJsonLng(countriesGeoJson, -360) as any);
+    landLayer.addData(shiftGeoJsonLng(countriesGeoJson, 360) as any);
+    for (let lat = -60; lat <= 60; lat += 30) {
+      L.polyline([[lat, -360], [lat, 540]], {
+        color: lat === 0 ? '#38bdf8' : '#1e3a5f',
+        weight: lat === 0 ? 1 : 0.6,
+        dashArray: lat === 0 ? '6 4' : '2 4',
+        opacity: 0.35,
+        interactive: false,
+      }).addTo(graticuleLayer);
+    }
+    for (let lng = -180; lng <= 360; lng += 30) {
+      L.polyline([[-75, lng], [80, lng]], {
+        color: '#1e3a5f',
+        weight: 0.6,
+        dashArray: '2 4',
+        opacity: 0.35,
+        interactive: false,
+      }).addTo(graticuleLayer);
+    }
+    renderNightTerminator();
+    renderOceans();
+  }, 150);
 });
 
 onBeforeUnmount(() => {
+  if (wrapTimer) clearTimeout(wrapTimer);
   stopPortDrill();
   if (map) {
     map.remove();
@@ -1160,11 +1171,11 @@ watch(mapStyle, () => {
           </div>
 
           <div>
-            <label class="flex justify-between text-[11px] text-slate-300 mb-1">
+            <label for="route-speed" class="flex justify-between text-[11px] text-slate-300 mb-1">
               <span>Service Speed</span>
               <strong class="font-mono text-sky-300">{{ speedKnots }} knots</strong>
             </label>
-            <input v-model.number="speedKnots" type="range" min="8" max="26" step="0.5" class="w-full accent-sky-400" />
+            <input id="route-speed" v-model.number="speedKnots" type="range" min="8" max="26" step="0.5" class="w-full accent-sky-400" />
           </div>
 
           <!-- Seas & Oceans Crossed -->

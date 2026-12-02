@@ -323,25 +323,25 @@ const targetPlanXY = computed(() => {
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <div>
-                <label class="flex justify-between text-slate-300 mb-1">
+                <label for="sim-bearing" class="flex justify-between text-slate-300 mb-1">
                   <span>Bearing</span>
                   <strong class="font-mono text-sky-300">{{ String(targetBearing).padStart(3, '0') }}°</strong>
                 </label>
-                <input v-model.number="targetBearing" type="range" min="0" max="359" class="w-full accent-sky-400" />
+                <input id="sim-bearing" v-model.number="targetBearing" type="range" min="0" max="359" class="w-full accent-sky-400" />
               </div>
               <div>
-                <label class="flex justify-between text-slate-300 mb-1">
+                <label for="sim-heading" class="flex justify-between text-slate-300 mb-1">
                   <span>Her Heading</span>
                   <strong class="font-mono text-amber-300">{{ String(targetHeading).padStart(3, '0') }}°</strong>
                 </label>
-                <input v-model.number="targetHeading" type="range" min="0" max="359" class="w-full accent-amber-400" />
+                <input id="sim-heading" v-model.number="targetHeading" type="range" min="0" max="359" class="w-full accent-amber-400" />
               </div>
               <div>
-                <label class="flex justify-between text-slate-300 mb-1">
+                <label for="sim-range" class="flex justify-between text-slate-300 mb-1">
                   <span>Range</span>
                   <strong class="font-mono text-emerald-300">{{ targetRangeNm }} nm</strong>
                 </label>
-                <input v-model.number="targetRangeNm" type="range" min="0.5" max="8" step="0.5" class="w-full accent-emerald-400" />
+                <input id="sim-range" v-model.number="targetRangeNm" type="range" min="0.5" max="8" step="0.5" class="w-full accent-emerald-400" />
               </div>
             </div>
 

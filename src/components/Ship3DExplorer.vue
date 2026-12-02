@@ -118,6 +118,8 @@ let superGroup: THREE.Group | null = null;
 let cargoGroup: THREE.Group | null = null;
 let navLightPoints: THREE.PointLight[] = [];
 let hotspotMeshes: { part: ShipPart; mesh: THREE.Mesh }[] = [];
+let renderScheduled = false;
+let scheduleRender: () => void = () => {};
 
 let camTween: {
   startPos: THREE.Vector3;
@@ -136,6 +138,7 @@ function flyTo(pos: [number, number, number], target: [number, number, number]) 
     endTarget: new THREE.Vector3(...target),
     progress: 0,
   };
+  scheduleRender();
 }
 
 function selectPart(part: ShipPart) {
@@ -178,16 +181,17 @@ function toggleNightMode() {
     scene.fog = new THREE.FogExp2(0x020712, 0.025);
     ambientLight.intensity = 0.32;
     dirLight.intensity = 0.42;
-    (waterMesh.material as THREE.MeshStandardMaterial).color.setHex(0x031124);
+    (waterMesh.material as THREE.MeshLambertMaterial).color.setHex(0x031124);
     navLightPoints.forEach((l) => (l.intensity = 4.8));
   } else {
     scene.background = new THREE.Color(0x071529);
     scene.fog = new THREE.FogExp2(0x071529, 0.02);
     ambientLight.intensity = 0.85;
     dirLight.intensity = 1.5;
-    (waterMesh.material as THREE.MeshStandardMaterial).color.setHex(0x0a2e52);
+    (waterMesh.material as THREE.MeshLambertMaterial).color.setHex(0x0a2e52);
     navLightPoints.forEach((l) => (l.intensity = 1.6));
   }
+  scheduleRender();
 }
 
 function startPartDrill() {
@@ -218,7 +222,7 @@ function nextPartDrill() {
 
 function applyHullVisualFlags() {
   for (const m of hullMeshes) {
-    const mat = m.material as THREE.MeshStandardMaterial;
+    const mat = m.material as THREE.MeshLambertMaterial;
     mat.transparent = cutawayMode.value;
     mat.opacity = cutawayMode.value ? 0.25 : 1;
     mat.depthWrite = !cutawayMode.value;
@@ -250,27 +254,22 @@ function rebuildShipGeometry() {
   hotspotMeshes = [];
   radarMesh = null;
 
-  const hullDarkMat = new THREE.MeshStandardMaterial({
+  const hullDarkMat = new THREE.MeshLambertMaterial({
     color: hullType.value === 'tanker' ? 0x28131a : 0x16243b,
-    roughness: 0.55,
-    metalness: 0.25,
   });
-  const antifoulRedMat = new THREE.MeshStandardMaterial({ color: 0x9e2a2b, roughness: 0.6, metalness: 0.15 });
-  const deckMat = new THREE.MeshStandardMaterial({
+  const antifoulRedMat = new THREE.MeshLambertMaterial({ color: 0x9e2a2b });
+  const deckMat = new THREE.MeshLambertMaterial({
     color: hullType.value === 'tanker' ? 0x6b2c2c : 0x2a5c4e,
-    roughness: 0.75,
   });
-  const whiteSuperMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4, metalness: 0.1 });
-  const glassMat = new THREE.MeshStandardMaterial({
+  const whiteSuperMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9 });
+  const glassMat = new THREE.MeshLambertMaterial({
     color: 0x38bdf8,
-    roughness: 0.15,
-    metalness: 0.6,
     emissive: 0x0c4a6e,
     emissiveIntensity: 0.4,
   });
-  const craneYellowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45, metalness: 0.25 });
-  const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.85 });
-  const orangeSafetyMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35 });
+  const craneYellowMat = new THREE.MeshLambertMaterial({ color: 0xf59e0b });
+  const brassMat = new THREE.MeshLambertMaterial({ color: 0xd97706 });
+  const orangeSafetyMat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
 
   // 1. Main Hull
   const hullShape = new THREE.Shape();
@@ -284,10 +283,11 @@ function rebuildShipGeometry() {
 
   const lowerHullGeo = new THREE.ExtrudeGeometry(hullShape, {
     depth: 0.75,
+    curveSegments: 5,
     bevelEnabled: true,
     bevelThickness: 0.12,
     bevelSize: 0.08,
-    bevelSegments: 2,
+    bevelSegments: 1,
   });
   lowerHullGeo.rotateX(-Math.PI / 2);
   const lowerHull = new THREE.Mesh(lowerHullGeo, antifoulRedMat);
@@ -298,10 +298,11 @@ function rebuildShipGeometry() {
   const upperDepth = hullType.value === 'car' ? 1.85 : 0.9;
   const upperHullGeo = new THREE.ExtrudeGeometry(hullShape, {
     depth: upperDepth,
+    curveSegments: 5,
     bevelEnabled: true,
     bevelThickness: 0.05,
     bevelSize: 0.05,
-    bevelSegments: 2,
+    bevelSegments: 1,
   });
   upperHullGeo.rotateX(-Math.PI / 2);
   const upperHull = new THREE.Mesh(
@@ -312,7 +313,7 @@ function rebuildShipGeometry() {
   shipGroup.add(upperHull);
   hullMeshes.push(upperHull);
 
-  const deckGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.05, bevelEnabled: false });
+  const deckGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.05, curveSegments: 5, bevelEnabled: false });
   deckGeo.rotateX(-Math.PI / 2);
   const mainDeck = new THREE.Mesh(deckGeo, deckMat);
   mainDeck.position.y = hullType.value === 'car' ? 1.9 : 0.94;
@@ -321,7 +322,7 @@ function rebuildShipGeometry() {
   hullMeshes.push(mainDeck);
 
   // Bulbous bow
-  const bulbGeo = new THREE.SphereGeometry(0.42, 20, 16);
+  const bulbGeo = new THREE.SphereGeometry(0.42, 14, 10);
   bulbGeo.scale(2.1, 0.85, 0.75);
   const bulb = new THREE.Mesh(bulbGeo, antifoulRedMat);
   bulb.position.set(6.85, -0.38, 0);
@@ -334,7 +335,7 @@ function rebuildShipGeometry() {
   focsleShape.quadraticCurveTo(5.9, -0.85, 6.95, 0);
   focsleShape.quadraticCurveTo(5.9, 0.85, 4.2, 1.05);
   focsleShape.closePath();
-  const focsleGeo = new THREE.ExtrudeGeometry(focsleShape, { depth: 0.35, bevelEnabled: false });
+  const focsleGeo = new THREE.ExtrudeGeometry(focsleShape, { depth: 0.35, curveSegments: 5, bevelEnabled: false });
   focsleGeo.rotateX(-Math.PI / 2);
   const focsle = new THREE.Mesh(focsleGeo, hullDarkMat);
   focsle.position.y = hullType.value === 'car' ? 1.9 : 0.95;
@@ -375,22 +376,20 @@ function rebuildShipGeometry() {
 
   if (hullType.value === 'container') {
     const cColors = [0x0284c7, 0xdc2626, 0x059669, 0xd97706, 0x475569];
+    const containerMats = cColors.map((color) => new THREE.MeshLambertMaterial({ color }));
+    const hatchGeo = new THREE.BoxGeometry(1.25, 0.25, 1.75);
+    const hatchMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+    const boxGeo = new THREE.BoxGeometry(1.12, 0.34, 0.48);
     holdXs.forEach((hx, idx) => {
-      const hatch = new THREE.Mesh(
-        new THREE.BoxGeometry(1.25, 0.25, 1.75),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 })
-      );
+      const hatch = new THREE.Mesh(hatchGeo, hatchMat);
       hatch.position.set(hx, 1.08, 0);
       cargoGroup!.add(hatch);
       for (let row = -1; row <= 1; row++) {
         const tiers = idx === 1 ? 3 : 2;
         for (let l = 0; l < tiers; l++) {
           const box = new THREE.Mesh(
-            new THREE.BoxGeometry(1.12, 0.34, 0.48),
-            new THREE.MeshStandardMaterial({
-              color: cColors[(idx + row + l + 5) % cColors.length],
-              roughness: 0.5,
-            })
+            boxGeo,
+            containerMats[(idx + row + l + 5) % containerMats.length]!
           );
           box.position.set(hx, 1.38 + l * 0.35, row * 0.54);
           cargoGroup!.add(box);
@@ -398,11 +397,10 @@ function rebuildShipGeometry() {
       }
     });
   } else if (hullType.value === 'bulker' || hullType.value === 'general') {
+    const hatchGeo = new THREE.BoxGeometry(1.3, 0.42, 1.75);
+    const hatchMat = new THREE.MeshLambertMaterial({ color: 0x7c2d12 });
     holdXs.forEach((hx) => {
-      const hatch = new THREE.Mesh(
-        new THREE.BoxGeometry(1.3, 0.42, 1.75),
-        new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.55 })
-      );
+      const hatch = new THREE.Mesh(hatchGeo, hatchMat);
       hatch.position.set(hx, 1.15, 0);
       cargoGroup!.add(hatch);
     });
@@ -420,12 +418,12 @@ function rebuildShipGeometry() {
     // Catwalk + manifold + deck pipelines
     const catwalk = new THREE.Mesh(
       new THREE.BoxGeometry(6.6, 0.12, 0.36),
-      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5 })
+      new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
     );
     catwalk.position.set(0.8, 1.25, 0);
     const pipe1 = new THREE.Mesh(
       new THREE.CylinderGeometry(0.08, 0.08, 6.4, 8),
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7 })
+      new THREE.MeshLambertMaterial({ color: 0x94a3b8 })
     );
     pipe1.rotation.z = Math.PI / 2;
     pipe1.position.set(0.8, 1.05, 0.42);
@@ -434,16 +432,14 @@ function rebuildShipGeometry() {
     cargoGroup.add(catwalk, pipe1, manifold);
   } else if (hullType.value === 'lng') {
     // 4 Moss spherical domes
+    const sphereGeo = new THREE.SphereGeometry(0.74, 20, 14);
+    const sphereMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+    const skirtGeo = new THREE.CylinderGeometry(0.76, 0.76, 0.25, 18);
+    const skirtMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
     for (const mx of [2.9, 1.3, -0.3, -1.7]) {
-      const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(0.74, 24, 18),
-        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.2 })
-      );
+      const sphere = new THREE.Mesh(sphereGeo, sphereMat);
       sphere.position.set(mx, 1.38, 0);
-      const skirt = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.76, 0.76, 0.25, 20),
-        new THREE.MeshStandardMaterial({ color: 0x334155 })
-      );
+      const skirt = new THREE.Mesh(skirtGeo, skirtMat);
       skirt.position.set(mx, 1.02, 0);
       cargoGroup.add(sphere, skirt);
     }
@@ -537,17 +533,17 @@ function rebuildShipGeometry() {
   // --- INTERNAL CUTAWAY COMPARTMENTS (Visible through ghost hull) ---
   const engineBlock = new THREE.Mesh(
     new THREE.BoxGeometry(1.8, 0.85, 1.1),
-    new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.45 })
+    new THREE.MeshLambertMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.45 })
   );
   engineBlock.position.set(-4.2, 0.2, 0);
   const cargoInternal = new THREE.Mesh(
     new THREE.BoxGeometry(4.2, 0.65, 1.35),
-    new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.35, transparent: true, opacity: 0.55 })
+    new THREE.MeshLambertMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.35, transparent: true, opacity: 0.55 })
   );
   cargoInternal.position.set(1.2, 0.05, 0);
   const dbTank = new THREE.Mesh(
     new THREE.BoxGeometry(8.2, 0.2, 1.5),
-    new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x047857, emissiveIntensity: 0.35 })
+    new THREE.MeshLambertMaterial({ color: 0x10b981, emissive: 0x047857, emissiveIntensity: 0.35 })
   );
   dbTank.position.set(0.2, -0.62, 0);
   const thrusterCyl = new THREE.Mesh(
@@ -620,18 +616,19 @@ onMounted(() => {
     camera.position.set(10.5, 5.2, 10.5);
   }
 
-  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ antialias: width >= 768, powerPreference: 'high-performance' });
   renderer.setSize(width, height);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   host.appendChild(renderer.domElement);
 
   controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.07;
+  controls.dampingFactor = 0.1;
   controls.minDistance = 3.2;
   controls.maxDistance = 24;
   controls.maxPolarAngle = Math.PI / 2 + 0.35;
   controls.target.set(0, 1.0, 0);
+  controls.addEventListener('change', () => scheduleRender());
 
   ambientLight = new THREE.AmbientLight(0xdbeafe, 0.85);
   scene.add(ambientLight);
@@ -642,14 +639,12 @@ onMounted(() => {
   rimLight.position.set(-10, 8, -12);
   scene.add(rimLight);
 
-  const waterGeo = new THREE.PlaneGeometry(90, 90, 24, 24);
+  const waterGeo = new THREE.PlaneGeometry(90, 90, 12, 12);
   waterGeo.rotateX(-Math.PI / 2);
   waterMesh = new THREE.Mesh(
     waterGeo,
-    new THREE.MeshStandardMaterial({
+    new THREE.MeshLambertMaterial({
       color: 0x0a2e52,
-      roughness: 0.35,
-      metalness: 0.45,
       transparent: true,
       opacity: 0.82,
     })
@@ -696,32 +691,44 @@ onMounted(() => {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
+    scheduleRender();
   };
   window.addEventListener('resize', onResize);
 
   const tempVec = new THREE.Vector3();
   const clock = new THREE.Clock();
 
-  const animate = () => {
-    animFrame = requestAnimationFrame(animate);
-    const dt = clock.getDelta();
-    if (radarMesh) radarMesh.rotation.y += dt * 2.2;
+  const renderFrame = () => {
+    renderScheduled = false;
+    const dt = Math.min(clock.getDelta(), 0.1);
+    let keepAnimating = false;
 
     if (camTween && camera && controls) {
       camTween.progress = Math.min(1, camTween.progress + dt * 1.8);
       const ease = 1 - Math.pow(1 - camTween.progress, 3);
       camera.position.lerpVectors(camTween.startPos, camTween.endPos, ease);
       controls.target.lerpVectors(camTween.startTarget, camTween.endTarget, ease);
-      if (camTween.progress >= 1) camTween = null;
+      if (camTween.progress >= 1) {
+        camTween = null;
+      } else {
+        keepAnimating = true;
+      }
     }
 
-    controls?.update();
+    if (controls?.update()) {
+      keepAnimating = true;
+    }
+
+    if (radarMesh && keepAnimating) {
+      radarMesh.rotation.y += dt * 2.2;
+    }
+
     if (renderer && scene && camera) {
       renderer.render(scene, camera);
       if (showLabels.value && canvasHost.value && shipGroup) {
         const w = canvasHost.value.clientWidth;
         const h = canvasHost.value.clientHeight;
-        projectedPins.value = visibleShipParts.value.map((p, idx) => {
+        const rawPins = visibleShipParts.value.map((p, idx) => {
           tempVec.set(
             p.position[0] * shipGroup!.scale.x,
             p.position[1] + shipGroup!.position.y,
@@ -749,10 +756,38 @@ onMounted(() => {
             isInternal,
           };
         });
+
+        // Prevent overlapping 2D overlay buttons so touch targets always maintain >= 24px spacing
+        const accepted: { x: number; y: number; hw: number; hh: number }[] = [];
+        const selectedPin = rawPins.find((pin) => pin.visible && pin.id === selectedPart.value.id);
+        if (selectedPin) {
+          accepted.push({ x: selectedPin.x, y: selectedPin.y, hw: 86, hh: 16 });
+        }
+        for (const pin of rawPins) {
+          if (!pin.visible || pin.id === selectedPart.value.id) continue;
+          const collides = accepted.some(
+            (a) => Math.abs(pin.x - a.x) < a.hw + 14 && Math.abs(pin.y - a.y) < a.hh + 14
+          );
+          if (collides) {
+            pin.visible = false;
+          } else {
+            accepted.push({ x: pin.x, y: pin.y, hw: 14, hh: 14 });
+          }
+        }
+        projectedPins.value = rawPins;
       }
     }
+
+    if (keepAnimating) scheduleRender();
   };
-  animate();
+
+  scheduleRender = () => {
+    if (renderScheduled) return;
+    renderScheduled = true;
+    animFrame = requestAnimationFrame(renderFrame);
+  };
+
+  scheduleRender();
 
   onBeforeUnmount(() => {
     cancelAnimationFrame(animFrame);
@@ -764,10 +799,15 @@ onMounted(() => {
   });
 });
 
-watch(hullType, () => rebuildShipGeometry());
-watch([loaMeters, beamMeters, draftMeters, cutawayMode, wireframeMode, explodePct], () =>
-  applyHullVisualFlags()
-);
+watch(hullType, () => {
+  rebuildShipGeometry();
+  scheduleRender();
+});
+watch([loaMeters, beamMeters, draftMeters, cutawayMode, wireframeMode, explodePct], () => {
+  applyHullVisualFlags();
+  scheduleRender();
+});
+watch(showLabels, () => scheduleRender());
 </script>
 
 <template>
@@ -839,35 +879,35 @@ watch([loaMeters, beamMeters, draftMeters, cutawayMode, wireframeMode, explodePc
         </div>
 
         <div>
-          <label class="flex justify-between text-[11px] text-slate-300 mb-1">
+          <label for="ship-loa" class="flex justify-between text-[11px] text-slate-300 mb-1">
             <span>LOA</span>
             <strong class="font-mono text-sky-300">{{ loaMeters }} m</strong>
           </label>
-          <input v-model.number="loaMeters" type="range" min="120" max="400" step="2" class="w-full accent-sky-400" />
+          <input id="ship-loa" v-model.number="loaMeters" type="range" min="120" max="400" step="2" class="w-full accent-sky-400" />
         </div>
 
         <div>
-          <label class="flex justify-between text-[11px] text-slate-300 mb-1">
+          <label for="ship-beam" class="flex justify-between text-[11px] text-slate-300 mb-1">
             <span>Beam</span>
             <strong class="font-mono text-sky-300">{{ beamMeters }} m</strong>
           </label>
-          <input v-model.number="beamMeters" type="range" min="18" max="62" step="0.5" class="w-full accent-sky-400" />
+          <input id="ship-beam" v-model.number="beamMeters" type="range" min="18" max="62" step="0.5" class="w-full accent-sky-400" />
         </div>
 
         <div>
-          <label class="flex justify-between text-[11px] text-slate-300 mb-1">
+          <label for="ship-draft" class="flex justify-between text-[11px] text-slate-300 mb-1">
             <span>Draft</span>
             <strong class="font-mono text-amber-300">{{ draftMeters }} m</strong>
           </label>
-          <input v-model.number="draftMeters" type="range" min="4" max="23" step="0.1" class="w-full accent-amber-400" />
+          <input id="ship-draft" v-model.number="draftMeters" type="range" min="4" max="23" step="0.1" class="w-full accent-amber-400" />
         </div>
 
         <div>
-          <label class="flex justify-between text-[11px] text-slate-300 mb-1">
+          <label for="ship-depth" class="flex justify-between text-[11px] text-slate-300 mb-1">
             <span>Channel Depth</span>
             <strong class="font-mono text-emerald-300">{{ channelDepthMeters }} m</strong>
           </label>
-          <input v-model.number="channelDepthMeters" type="range" min="5" max="30" step="0.5" class="w-full accent-emerald-400" />
+          <input id="ship-depth" v-model.number="channelDepthMeters" type="range" min="5" max="30" step="0.5" class="w-full accent-emerald-400" />
         </div>
 
         <div class="rounded-xl bg-[#061020] border p-2.5 text-xs" :class="ukcMeters <= 0 ? 'border-rose-500/60' : ukcMeters < 1.5 ? 'border-amber-400/50' : 'border-emerald-400/35'">
@@ -980,10 +1020,10 @@ watch([loaMeters, beamMeters, draftMeters, cutawayMode, wireframeMode, explodePc
                 class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full font-bold whitespace-nowrap border transition-transform hover:scale-110 shadow-lg"
                 :class="
                   selectedPart.id === pin.id && !partDrillActive
-                    ? 'px-2.5 py-0.5 text-[11px] bg-sky-500 text-slate-950 border-white z-20 scale-105'
+                    ? 'px-2.5 py-1 text-[11px] bg-sky-500 text-slate-950 border-white z-20 scale-105'
                     : pin.isInternal
-                    ? 'w-5 h-5 flex items-center justify-center text-[10px] bg-emerald-950/90 text-emerald-300 border-emerald-400/60 z-10'
-                    : 'w-5 h-5 flex items-center justify-center text-[10px] bg-[#050c17]/90 text-sky-200 border-sky-400/50 z-10'
+                    ? 'w-6 h-6 flex items-center justify-center text-[10px] bg-emerald-950/90 text-emerald-300 border-emerald-400/60 z-10'
+                    : 'w-6 h-6 flex items-center justify-center text-[10px] bg-[#050c17]/90 text-sky-200 border-sky-400/50 z-10'
                 "
               >
                 {{ selectedPart.id === pin.id && !partDrillActive ? `${pin.num} · ${pin.name}` : pin.num }}
@@ -1005,8 +1045,8 @@ watch([loaMeters, beamMeters, draftMeters, cutawayMode, wireframeMode, explodePc
                 </span>
               </div>
               <div class="flex items-center gap-2 min-w-[170px]">
-                <span class="text-slate-400">Explode:</span>
-                <input v-model.number="explodePct" type="range" min="0" max="100" class="w-24 accent-sky-400" />
+                <label for="ship-explode" class="text-slate-400">Explode:</label>
+                <input id="ship-explode" v-model.number="explodePct" type="range" min="0" max="100" class="w-24 accent-sky-400" />
               </div>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 text-slate-400">
