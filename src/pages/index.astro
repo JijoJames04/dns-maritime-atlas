@@ -1,0 +1,154 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { LEADERSHIP_2026 } from '../data/conventionsAndQuiz';
+import { PORTS, CHOKEPOINTS } from '../data/portsAndRoutes';
+
+const indiaPortsCount = PORTS.filter((p) => p.country === 'India').length;
+const totalPortsCount = PORTS.length;
+const chokepointsCount = CHOKEPOINTS.length;
+---
+
+<BaseLayout
+  title="DNS Maritime Atlas 2026 — Ports, Sea Routes, 3D Ship & Sponsorship Exam Prep"
+  description="Interactive 2026 DNS sponsorship study platform: real world sea routes map with Vizhinjam (Adani Kerala) & global ports, 3D ship explorer, COLREGs lights, safety colors, MARPOL & IMO."
+  activeNav="home"
+>
+  <section class="mx-auto max-w-[1440px] px-4 sm:px-6 pt-8 sm:pt-12 pb-10 space-y-10">
+    <!-- Hero -->
+    <div class="rounded-3xl border border-sky-400/20 bg-gradient-to-br from-[#0b1b33] via-[#081529] to-[#050c17] p-6 sm:p-10 shadow-2xl relative overflow-hidden">
+      <div class="max-w-4xl space-y-5">
+        <div class="inline-flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <span class="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300">
+            IMU-CET &amp; DNS Sponsorship Prep
+          </span>
+          <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-200">
+            Includes Adani Vizhinjam Port (Kerala) · Vadhavan · Galathea Bay
+          </span>
+        </div>
+
+        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-tight">
+          Master Global Sea Routes, 3D Ship Anatomy, Lights &amp; 2026 Maritime GK
+        </h1>
+
+        <p class="text-sm sm:text-base text-slate-300 leading-relaxed max-w-3xl">
+          Built specifically for <strong class="text-white">Diploma in Nautical Science (DNS)</strong> sponsorship interviews and exams. Visually plot From→To sea routes across real ocean lanes, inspect ship parts in 3D, drill COLREGs night lights &amp; IALA buoys, and verify 2026 IMO &amp; Indian shipping leadership facts.
+        </p>
+
+        <div class="flex flex-wrap gap-3 pt-1">
+          <a
+            href="/routes"
+            class="px-5 py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition-colors shadow-lg shadow-sky-500/25"
+          >
+            Open Sea Routes &amp; Ports Map →
+          </a>
+          <a
+            href="/ship-3d"
+            class="px-5 py-3 rounded-xl bg-[#0d1f3a] hover:bg-[#132b4f] border border-sky-400/35 text-white font-semibold text-sm transition-colors"
+          >
+            Explore 3D Ship Design
+          </a>
+          <a
+            href="/lights-safety"
+            class="px-5 py-3 rounded-xl bg-[#0d1f3a] hover:bg-[#132b4f] border border-sky-400/25 text-slate-200 font-semibold text-sm transition-colors"
+          >
+            Lights, Buoys &amp; Safety Colors
+          </a>
+        </div>
+      </div>
+
+      <!-- Key Stats Strip -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-8 pt-6 border-t border-sky-400/15">
+        <div class="rounded-xl bg-[#050c17]/75 border border-sky-400/15 p-3.5">
+          <span class="block text-2xl font-extrabold text-sky-300 font-mono">{indiaPortsCount} + {totalPortsCount - indiaPortsCount}</span>
+          <span class="text-xs text-slate-300">India (incl. Vizhinjam) &amp; Global Ports</span>
+        </div>
+        <div class="rounded-xl bg-[#050c17]/75 border border-sky-400/15 p-3.5">
+          <span class="block text-2xl font-extrabold text-amber-300 font-mono">{chokepointsCount}</span>
+          <span class="text-xs text-slate-300">Strategic Chokepoints &amp; Canals</span>
+        </div>
+        <div class="rounded-xl bg-[#050c17]/75 border border-sky-400/15 p-3.5">
+          <span class="block text-2xl font-extrabold text-emerald-300 font-mono">34</span>
+          <span class="text-xs text-slate-300">Interactive 3D Ship Parts &amp; 10 Types</span>
+        </div>
+        <div class="rounded-xl bg-[#050c17]/75 border border-sky-400/15 p-3.5">
+          <span class="block text-2xl font-extrabold text-cyan-300 font-mono">2026</span>
+          <span class="text-xs text-slate-300">Verified DGMA, MS Act 2025 &amp; IMO Data</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 Study Modules Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <a href="/routes" class="group rounded-2xl border border-sky-400/20 bg-[#0b1628]/90 hover:border-sky-400/60 p-6 transition-all flex flex-col justify-between gap-4">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-sky-400">Module 01 · Real Geographic Map</span>
+          <h2 class="text-xl font-bold text-white group-hover:text-sky-300 transition-colors">
+            World Ports &amp; From→To Sea Route Visualizer
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            Pick any Origin and Destination port (including <strong class="text-amber-300">Adani Vizhinjam Port in Kerala</strong>, Mundra, JNPA, Vadhavan, Rotterdam, Singapore, Ras Tanura, New York). View real sea-lane paths, oceans crossed, chokepoints passed, nautical miles, and Suez vs Cape of Good Hope bypass!
+          </p>
+        </div>
+        <span class="text-sm font-semibold text-sky-400">Launch Interactive Map →</span>
+      </a>
+
+      <a href="/ship-3d" class="group rounded-2xl border border-sky-400/20 bg-[#0b1628]/90 hover:border-sky-400/60 p-6 transition-all flex flex-col justify-between gap-4">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Module 02 · Interactive Three.js 3D</span>
+          <h2 class="text-xl font-bold text-white group-hover:text-emerald-300 transition-colors">
+            3D Ship Anatomy, Main Areas &amp; Ship Types
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            Rotate, zoom, and click 14 ship locations—Bulbous Bow, Forecastle, Monkey Island, Bridge Wings, Cargo Holds, Funnel, Lifeboat Davits, Engine Room, Plimsoll Line, Propeller &amp; Rudder—plus all 7 commercial vessel classes &amp; tonnage terms.
+          </p>
+        </div>
+        <span class="text-sm font-semibold text-emerald-400">Explore 3D Ship →</span>
+      </a>
+
+      <a href="/lights-safety" class="group rounded-2xl border border-sky-400/20 bg-[#0b1628]/90 hover:border-sky-400/60 p-6 transition-all flex flex-col justify-between gap-4">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Module 03 · COLREGs &amp; Safety</span>
+          <h2 class="text-xl font-bold text-white group-hover:text-amber-300 transition-colors">
+            Navigation Lights, Day Shapes, Buoys &amp; Safety Colours
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            Practice night bridge sightings (Port Red 112.5°, Starboard Green 112.5°, NUC, RAM, CBD, Pilot, Trawling, Anchor, Aground), day shapes, IALA Region A vs B buoys, ISO 14726 pipeline color codes, SOLAS flares &amp; whistle signals.
+          </p>
+        </div>
+        <span class="text-sm font-semibold text-amber-400">Open Bridge Signal Lab →</span>
+      </a>
+
+      <a href="/conventions-qa" class="group rounded-2xl border border-sky-400/20 bg-[#0b1628]/90 hover:border-sky-400/60 p-6 transition-all flex flex-col justify-between gap-4">
+        <div class="space-y-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-violet-400">Module 04 · 2026 GK &amp; Exam Bank</span>
+          <h2 class="text-xl font-bold text-white group-hover:text-violet-300 transition-colors">
+            IMO, Conventions (MARPOL/SOLAS) &amp; DNS Mock Quiz
+          </h2>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            Verified 2026 facts on IMO HQ &amp; Secretary-General, India’s Union Shipping Minister &amp; DG Shipping, all 6 MARPOL Annexes, SOLAS, STCW, MLC 2006, UNCLOS, Hong Kong Convention (2025/2026), and an interactive MCQ drill.
+          </p>
+        </div>
+        <span class="text-sm font-semibold text-violet-400">Study Conventions &amp; Quiz →</span>
+      </a>
+    </div>
+
+    <!-- Instant 2026 Fact Snapshot (Zero JS, Instant LCP) -->
+    <section class="rounded-2xl border border-sky-400/20 bg-[#0b1628]/80 p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h2 class="text-lg sm:text-xl font-bold text-white">2026 High-Yield DNS Interview Snapshot</h2>
+        <a href="/conventions-qa" class="text-xs font-semibold text-sky-400 hover:underline">View all conventions &amp; mock test →</a>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {
+          LEADERSHIP_2026.map((item) => (
+            <div class="rounded-xl bg-[#061020] border border-sky-400/15 p-4 space-y-1">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-sky-400">{item.role}</p>
+              <h3 class="text-sm font-bold text-white">{item.name}</h3>
+              <p class="text-xs text-slate-400">{item.organization}</p>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+  </section>
+</BaseLayout>

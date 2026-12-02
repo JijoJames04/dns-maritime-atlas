@@ -1,0 +1,36 @@
+{
+  "name": "dns-maritime-atlas",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "typecheck": "tsc --noEmit",
+    "verify:routes": "bun run scripts/verify-routes.ts",
+    "verify": "bun run typecheck && bun run verify:routes && bun run build"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/leaflet": "^1.9.23",
+    "@types/three": "^0.187.0",
+    "@types/topojson-client": "^3.1.5"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@astrojs/vue": "^7.1.6",
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.4.14",
+    "leaflet": "^1.9.4",
+    "lucide-vue-next": "^1.0.0",
+    "tailwindcss": "^4.3.5",
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "vue": "^3.5.46",
+    "world-atlas": "^2.0.2"
+  }
+}

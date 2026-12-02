@@ -1,0 +1,26 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SeaRoutesMap from '../components/SeaRoutesMap.vue';
+---
+
+<BaseLayout
+  title="World Ports & Sea Routes Visualizer — DNS Maritime Atlas 2026"
+  description="Interactive world maritime map for DNS sponsorship exams: compute From-to-To sea routes, inspect chokepoints, oceans, and 2026 Indian ports including Adani Vizhinjam Port in Kerala."
+  activeNav="routes"
+>
+  <section class="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div>
+        <span class="text-xs font-bold uppercase tracking-wider text-sky-400">Interactive ECDIS Chart &amp; Voyage Planner</span>
+        <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
+          Major Ports, Sea Routes &amp; Chokepoints (2026 Data)
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl">
+          Select any Origin and Destination port to trace the real oceanic shipping lane, clearly label every chokepoint and sea crossed, and inspect India’s 12+2 Major Ports plus Adani Vizhinjam Port (Kerala).
+        </p>
+      </div>
+    </div>
+
+    <SeaRoutesMap client:load />
+  </section>
+</BaseLayout>

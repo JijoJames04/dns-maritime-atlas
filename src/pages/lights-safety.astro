@@ -1,0 +1,24 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import LightsAndSafetyLab from '../components/LightsAndSafetyLab.vue';
+---
+
+<BaseLayout
+  title="COLREGs Lights, Day Shapes, IALA Buoys & Safety Colours — DNS Maritime Atlas"
+  description="Learn ship navigation lights (Port Red, Starboard Green, NUC, RAM, CBD, Pilot), day shapes, IALA Region A/B buoys, ISO 14726 pipeline colours, and safety signals."
+  activeNav="lights"
+>
+  <section class="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Watchkeeping Signals, Buoyage &amp; Shipboard Safety</span>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
+        Navigation Lights, Day Shapes, IALA Buoys &amp; Safety Colours
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl">
+        Visual simulator for night navigation lights and daytime black shapes under COLREGs, plus IALA Region A (India) buoyage, IMO safety colour codes, ISO 14726 shipboard pipe markings, and sound signals.
+      </p>
+    </div>
+
+    <LightsAndSafetyLab client:load />
+  </section>
+</BaseLayout>

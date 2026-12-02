@@ -1,0 +1,24 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import ConventionsAndQuiz from '../components/ConventionsAndQuiz.vue';
+---
+
+<BaseLayout
+  title="Maritime Conventions, 2026 IMO & India Leadership & DNS Quiz"
+  description="2026 verified IMO HQ, Secretary-General Arsenio Dominguez, Union Shipping Minister Sarbananda Sonowal, DG Shipping Shyam Jagannathan, MARPOL I-VI, SOLAS, STCW, MLC 2006 & DNS MCQ Quiz."
+  activeNav="conventions"
+>
+  <section class="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-violet-400">2026 Maritime Governance, Treaties &amp; Practice Exam</span>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
+        Conventions (MARPOL/SOLAS), 2026 Leadership &amp; DNS Quiz
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl">
+        Complete breakdown of international maritime conventions with abbreviations, entry-into-force milestones (including Hong Kong Convention 2025/2026), verified 2026 IMO &amp; Indian shipping authorities, and a scored mock test.
+      </p>
+    </div>
+
+    <ConventionsAndQuiz client:load />
+  </section>
+</BaseLayout>

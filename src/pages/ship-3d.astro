@@ -1,0 +1,24 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Ship3DExplorer from '../components/Ship3DExplorer.vue';
+---
+
+<BaseLayout
+  title="3D Ship Design, Main Areas & Ship Types — DNS Maritime Atlas 2026"
+  description="Interactive 3D merchant ship model to learn ship parts and places asked in DNS interviews (Forecastle, Bridge, Monkey Island, Bulbous Bow, Plimsoll Mark, Engine Room) plus 7 ship types."
+  activeNav="ship"
+>
+  <section class="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 sm:py-8 space-y-5">
+    <div>
+      <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Interactive 3D Naval Architecture &amp; Vessel Guide</span>
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-white mt-0.5">
+        3D Ship Explorer, Main Ship Areas &amp; Types of Vessels
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-1 max-w-3xl">
+        Orbit around the 3D merchant ship and click any glowing pin to fly to that area and read the exact DNS sponsorship interview explanation. Switch tabs to study all 10 ship classes and ship dimensions.
+      </p>
+    </div>
+
+    <Ship3DExplorer client:load />
+  </section>
+</BaseLayout>

@@ -1,0 +1,145 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description: string;
+  activeNav: 'home' | 'routes' | 'ship' | 'lights' | 'conventions';
+}
+
+const { title, description, activeNav } = Astro.props;
+
+const navItems = [
+  { id: 'home', label: 'Overview', href: '/' },
+  { id: 'routes', label: 'Sea Routes & Ports', href: '/routes' },
+  { id: 'ship', label: '3D Ship & Types', href: '/ship-3d' },
+  { id: 'lights', label: 'Lights & Safety', href: '/lights-safety' },
+  { id: 'conventions', label: 'Conventions & Q&A', href: '/conventions-qa' },
+] as const;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#050c17" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <slot name="head" />
+  </head>
+  <body class="text-slate-100 antialiased selection:bg-sky-500/30 selection:text-sky-100 flex flex-col min-h-dvh">
+    <header class="sticky top-0 z-50 border-b border-sky-400/15 bg-[#050c17]/90 backdrop-blur-md">
+      <div class="mx-auto max-w-[1440px] px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <a href="/" class="flex items-center gap-2.5 shrink-0 group">
+          <span class="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-400 to-cyan-600 text-slate-950 font-black flex items-center justify-center shadow-lg shadow-sky-500/20 group-hover:scale-105 transition-transform">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="5" r="3" />
+              <line x1="12" y1="22" x2="12" y2="8" />
+              <path d="M5 12H2a10 10 0 0 0 20 0h-3" />
+            </svg>
+          </span>
+          <div class="leading-tight">
+            <span class="block text-sm sm:text-base font-bold tracking-tight text-white">DNS Maritime Atlas</span>
+            <span class="block text-[11px] font-medium text-sky-400 tracking-wide uppercase">2026 Sponsorship Prep</span>
+          </div>
+        </a>
+
+        <!-- Desktop Navigation -->
+        <nav aria-label="Primary" class="hidden lg:flex items-center gap-1">
+          {
+            navItems.map((item) => (
+              <a
+                href={item.href}
+                class:list={[
+                  'px-3.5 py-2 rounded-lg text-sm font-medium transition-colors',
+                  activeNav === item.id
+                    ? 'bg-sky-500/15 text-sky-300 border border-sky-400/30'
+                    : 'text-slate-300 hover:text-white hover:bg-white/5 border border-transparent',
+                ]}
+              >
+                {item.label}
+              </a>
+            ))
+          }
+        </nav>
+
+        <div class="hidden sm:flex items-center gap-2 text-xs">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 font-medium">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            2026 Verified Data
+          </span>
+        </div>
+
+        <!-- Mobile Menu Toggle -->
+        <button
+          id="mobile-menu-btn"
+          type="button"
+          class="lg:hidden inline-flex items-center justify-center p-2 rounded-lg border border-sky-400/20 bg-slate-900/80 text-slate-200 hover:text-white"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+          aria-label="Toggle navigation menu"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="6" x2="20" y2="6" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="18" x2="20" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Mobile Dropdown Nav -->
+      <nav id="mobile-nav" aria-label="Mobile" class="hidden lg:hidden border-t border-sky-400/15 bg-[#071121] px-4 py-3 space-y-1">
+        {
+          navItems.map((item) => (
+            <a
+              href={item.href}
+              class:list={[
+                'block px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                activeNav === item.id
+                  ? 'bg-sky-500/15 text-sky-300 border border-sky-400/30'
+                  : 'text-slate-300 hover:text-white hover:bg-white/5',
+              ]}
+            >
+              {item.label}
+            </a>
+          ))
+        }
+      </nav>
+    </header>
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="border-t border-sky-400/10 bg-[#040a14] py-8 mt-12">
+      <div class="mx-auto max-w-[1440px] px-4 sm:px-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-400">
+        <div>
+          <p class="font-semibold text-slate-200">DNS Maritime Atlas — India &amp; Global Nautical Study Companion</p>
+          <p class="mt-1">
+            Built with Astro, Vue, Vite &amp; Tailwind CSS · 2026 Verified Data (IMO, MoPSW India, DG Shipping, Major &amp; Private Ports incl. Vizhinjam).
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-3">
+          <a href="/routes" class="hover:text-sky-300 transition-colors">Sea Routes Map</a>
+          <a href="/ship-3d" class="hover:text-sky-300 transition-colors">3D Ship</a>
+          <a href="/lights-safety" class="hover:text-sky-300 transition-colors">Lights &amp; Safety</a>
+          <a href="/conventions-qa" class="hover:text-sky-300 transition-colors">Conventions &amp; Quiz</a>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      const btn = document.getElementById('mobile-menu-btn');
+      const menu = document.getElementById('mobile-nav');
+      if (btn && menu) {
+        btn.addEventListener('click', () => {
+          const open = !menu.classList.contains('hidden');
+          menu.classList.toggle('hidden', open);
+          btn.setAttribute('aria-expanded', String(!open));
+        });
+      }
+    </script>
+  </body>
+</html>
