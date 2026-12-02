@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -64,7 +64,7 @@ jobs:
           done
 
       - name: Upload verified dist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cloudflare-pages-dist
           path: dist
@@ -81,7 +81,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -89,7 +89,7 @@ jobs:
           bun-version: 1.4.5
 
       - name: Download verified dist artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: cloudflare-pages-dist
           path: dist
@@ -102,9 +102,10 @@ jobs:
         run: bunx wrangler pages project create "$PROJECT_NAME" --production-branch=main || true
 
       - name: Publish verified build to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          packageManager: bun
           command: pages deploy dist --project-name=${{ vars.CF_PAGES_PROJECT_NAME || 'dns-maritime-atlas' }} --branch=main
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
