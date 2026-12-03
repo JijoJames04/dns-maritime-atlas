@@ -12,7 +12,7 @@ export default defineConfig({
     plugins: [tailwindcss()],
     build: {
       cssCodeSplit: true,
-      chunkSizeWarningLimit: 700,
+      chunkSizeWarningLimit: 850,
     },
   },
 });

@@ -1370,6 +1370,22 @@ export const CHOKEPOINTS: ChokepointInfo[] = [
   },
 ];
 
+export interface AtlasCountryLabel {
+  name: string;
+  lat: number;
+  lng: number;
+  highlight?: boolean;
+  minZoom?: number;
+}
+
+export interface AtlasQuickRegion {
+  id: string;
+  label: string;
+  lat: number;
+  lng: number;
+  zoom: number;
+}
+
 export const OCEAN_LABELS: OceanLabel[] = [
   { name: 'NORTH ATLANTIC OCEAN', lat: 33, lng: -42, kind: 'ocean' },
   { name: 'SOUTH ATLANTIC OCEAN', lat: -22, lng: -18, kind: 'ocean' },
@@ -1377,17 +1393,84 @@ export const OCEAN_LABELS: OceanLabel[] = [
   { name: 'NORTH PACIFIC OCEAN', lat: 28, lng: -158, kind: 'ocean' },
   { name: 'SOUTH PACIFIC OCEAN', lat: -22, lng: -130, kind: 'ocean' },
   { name: 'ARCTIC OCEAN', lat: 78, lng: 90, kind: 'ocean' },
+  { name: 'SOUTHERN OCEAN', lat: -62, lng: 45, kind: 'ocean' },
   { name: 'ARABIAN SEA', lat: 15.5, lng: 64.5, kind: 'sea' },
   { name: 'BAY OF BENGAL', lat: 14.5, lng: 88.5, kind: 'sea' },
+  { name: 'LACCADIVE SEA', lat: 7.5, lng: 75.5, kind: 'sea' },
   { name: 'RED SEA', lat: 20.5, lng: 38.5, kind: 'sea' },
+  { name: 'GULF OF ADEN', lat: 12.2, lng: 48.0, kind: 'sea' },
+  { name: 'PERSIAN GULF', lat: 26.8, lng: 51.8, kind: 'sea' },
+  { name: 'GULF OF OMAN', lat: 24.7, lng: 58.3, kind: 'sea' },
   { name: 'MEDITERRANEAN SEA', lat: 35.5, lng: 18.0, kind: 'sea' },
+  { name: 'BLACK SEA', lat: 43.3, lng: 34.5, kind: 'sea' },
+  { name: 'NORTH SEA', lat: 56.0, lng: 3.5, kind: 'sea' },
+  { name: 'BALTIC SEA', lat: 57.5, lng: 19.5, kind: 'sea' },
+  { name: 'ENGLISH CHANNEL', lat: 50.1, lng: -2.0, kind: 'sea' },
+  { name: 'BAY OF BISCAY', lat: 45.5, lng: -4.5, kind: 'sea' },
   { name: 'SOUTH CHINA SEA', lat: 13.0, lng: 113.5, kind: 'sea' },
   { name: 'EAST CHINA SEA', lat: 29.0, lng: 125.0, kind: 'sea' },
-  { name: 'PERSIAN GULF', lat: 26.8, lng: 52.0, kind: 'sea' },
-  { name: 'NORTH SEA', lat: 56.0, lng: 3.5, kind: 'sea' },
-  { name: 'CARIBBEAN SEA', lat: 15.0, lng: -75.0, kind: 'sea' },
-  { name: 'GULF OF ADEN', lat: 12.2, lng: 48.0, kind: 'sea' },
   { name: 'ANDAMAN SEA', lat: 10.5, lng: 96.0, kind: 'sea' },
+  { name: 'JAVA SEA', lat: -5.2, lng: 110.5, kind: 'sea' },
+  { name: 'CORAL SEA', lat: -17.0, lng: 155.0, kind: 'sea' },
+  { name: 'TASMAN SEA', lat: -37.5, lng: 160.0, kind: 'sea' },
+  { name: 'CARIBBEAN SEA', lat: 15.0, lng: -75.0, kind: 'sea' },
+  { name: 'GULF OF MEXICO', lat: 25.0, lng: -90.0, kind: 'sea' },
+];
+
+export const ATLAS_REGION_LABELS: AtlasCountryLabel[] = [
+  { name: 'INDIA', lat: 21.5, lng: 79.0, highlight: true },
+  { name: 'SRI LANKA', lat: 7.7, lng: 80.7, minZoom: 4 },
+  { name: 'PAKISTAN', lat: 29.8, lng: 69.2, minZoom: 4 },
+  { name: 'BANGLADESH', lat: 24.0, lng: 90.3, minZoom: 5 },
+  { name: 'MYANMAR', lat: 21.0, lng: 96.2, minZoom: 4 },
+  { name: 'IRAN', lat: 32.5, lng: 54.0 },
+  { name: 'SAUDI ARABIA', lat: 24.2, lng: 45.0 },
+  { name: 'OMAN', lat: 21.2, lng: 56.5, minZoom: 4 },
+  { name: 'UAE', lat: 24.1, lng: 54.4, minZoom: 5 },
+  { name: 'YEMEN', lat: 15.7, lng: 47.8, minZoom: 4 },
+  { name: 'EGYPT', lat: 26.8, lng: 30.2 },
+  { name: 'SOMALIA', lat: 5.5, lng: 46.2, minZoom: 4 },
+  { name: 'TANZANIA', lat: -6.3, lng: 35.0, minZoom: 4 },
+  { name: 'SOUTH AFRICA', lat: -29.5, lng: 24.5 },
+  { name: 'NIGERIA', lat: 9.5, lng: 8.2 },
+  { name: 'MOROCCO', lat: 32.0, lng: -6.0, minZoom: 4 },
+  { name: 'SPAIN', lat: 40.3, lng: -3.7 },
+  { name: 'FRANCE', lat: 46.5, lng: 2.5 },
+  { name: 'UNITED KINGDOM', lat: 54.0, lng: -2.0 },
+  { name: 'NETHERLANDS', lat: 52.3, lng: 5.5, minZoom: 5 },
+  { name: 'GERMANY', lat: 51.2, lng: 10.4, minZoom: 4 },
+  { name: 'ITALY', lat: 42.8, lng: 12.6, minZoom: 4 },
+  { name: 'GREECE', lat: 39.2, lng: 22.0, minZoom: 5 },
+  { name: 'TÜRKIYE', lat: 39.0, lng: 35.2 },
+  { name: 'NORWAY', lat: 64.5, lng: 12.5 },
+  { name: 'RUSSIA', lat: 62.0, lng: 94.0 },
+  { name: 'CHINA', lat: 35.8, lng: 104.2 },
+  { name: 'JAPAN', lat: 36.2, lng: 138.2 },
+  { name: 'SOUTH KOREA', lat: 36.5, lng: 127.8, minZoom: 4 },
+  { name: 'THAILAND', lat: 15.2, lng: 101.2, minZoom: 4 },
+  { name: 'MALAYSIA', lat: 4.1, lng: 102.2, minZoom: 4 },
+  { name: 'INDONESIA', lat: -2.2, lng: 117.5 },
+  { name: 'VIETNAM', lat: 15.8, lng: 107.8, minZoom: 4 },
+  { name: 'PHILIPPINES', lat: 12.8, lng: 122.2, minZoom: 4 },
+  { name: 'AUSTRALIA', lat: -25.2, lng: 134.0 },
+  { name: 'UNITED STATES', lat: 39.5, lng: -98.5 },
+  { name: 'CANADA', lat: 57.0, lng: -106.0 },
+  { name: 'MEXICO', lat: 23.6, lng: -102.5 },
+  { name: 'PANAMA', lat: 8.5, lng: -80.2, minZoom: 5 },
+  { name: 'BRAZIL', lat: -11.5, lng: -51.5 },
+  { name: 'ARGENTINA', lat: -35.5, lng: -65.0 },
+  { name: 'CHILE', lat: -32.0, lng: -70.8, minZoom: 4 },
+  { name: 'GREENLAND', lat: 72.0, lng: -42.0 },
+];
+
+export const ATLAS_QUICK_REGIONS: AtlasQuickRegion[] = [
+  { id: 'world', label: 'World Atlas', lat: 16, lng: 48, zoom: 2 },
+  { id: 'india', label: 'India & IOR', lat: 14.5, lng: 79.5, zoom: 5 },
+  { id: 'suez', label: 'Red Sea & Suez', lat: 22.0, lng: 37.5, zoom: 5 },
+  { id: 'hormuz', label: 'Persian Gulf & Hormuz', lat: 26.0, lng: 55.0, zoom: 6 },
+  { id: 'malacca', label: 'Malacca & SCS', lat: 4.0, lng: 105.0, zoom: 5 },
+  { id: 'europe', label: 'Europe & Dover', lat: 48.0, lng: 4.5, zoom: 5 },
+  { id: 'panama', label: 'Panama & Americas', lat: 15.0, lng: -80.0, zoom: 4 },
 ];
 
 export const SEA_NODES: SeaNode[] = [

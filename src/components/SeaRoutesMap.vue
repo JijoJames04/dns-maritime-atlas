@@ -17,6 +17,8 @@ import {
   Target,
 } from 'lucide-vue-next';
 import {
+  ATLAS_QUICK_REGIONS,
+  ATLAS_REGION_LABELS,
   CHOKEPOINTS,
   OCEAN_LABELS,
   PORTS,
@@ -33,7 +35,7 @@ import {
   type RoutingVia,
 } from '../utils/seaRouter';
 
-type MapStyle = 'vector-ecdis' | 'esri-ocean' | 'osm-standard';
+type MapStyle = 'vector-ecdis' | 'carto-voyager' | 'esri-ocean' | 'osm-standard';
 type MapMode = 'explore' | 'measure' | 'drill';
 
 const fromPortId = ref<string>('vizhinjam');
@@ -45,9 +47,13 @@ const mapStyle = ref<MapStyle>('vector-ecdis');
 const showAllPorts = ref<boolean>(true);
 const showChokepoints = ref<boolean>(true);
 const showOceanLabels = ref<boolean>(true);
+const showCountryLabels = ref<boolean>(true);
+const showAtlasMarkings = ref<boolean>(true);
 const showDayNight = ref<boolean>(false);
 const portFilter = ref<'all' | 'india' | 'india-private'>('all');
 const mapMode = ref<MapMode>('explore');
+const cursorCoords = ref<string>('16°00′N · 062°00′E');
+const currentZoom = ref<number>(3);
 
 // Search state
 const searchQuery = ref<string>('');
@@ -106,6 +112,8 @@ let measureLayerGroup: LeafletNS.LayerGroup | null = null;
 let portsLayerGroup: LeafletNS.LayerGroup | null = null;
 let chokepointsLayerGroup: LeafletNS.LayerGroup | null = null;
 let oceansLayerGroup: LeafletNS.LayerGroup | null = null;
+let countryLabelsLayerGroup: LeafletNS.LayerGroup | null = null;
+let graticuleLabelsGroup: LeafletNS.LayerGroup | null = null;
 
 const computedRoute = computed(() =>
   computeSeaRoute(fromPortId.value, toPortId.value, routingVia.value, useGreatCircle.value)
@@ -350,7 +358,183 @@ function stopPortDrill() {
   renderPorts();
 }
 
+function formatDms(deg: number, posHemi: string, negHemi: string): string {
+  const hemi = deg >= 0 ? posHemi : negHemi;
+  const abs = Math.abs(deg);
+  const d = Math.floor(abs);
+  const m = Math.round((abs - d) * 60) % 60;
+  return `${String(d).padStart(2, '0')}°${String(m).padStart(2, '0')}′${hemi}`;
+}
+
+function normalizeLng(lng: number): number {
+  let x = ((lng + 180) % 360 + 360) % 360 - 180;
+  return x === -180 ? 180 : x;
+}
+
 // --- Leaflet Rendering ---
+function isLightBasemap(): boolean {
+  return (
+    mapStyle.value === 'osm-standard' ||
+    mapStyle.value === 'esri-ocean' ||
+    mapStyle.value === 'carto-voyager'
+  );
+}
+
+function styleCountryFeature(feat: any) {
+  const isIndia = feat?.properties?.name === 'India';
+  if (mapStyle.value === 'vector-ecdis') {
+    return isIndia
+      ? { color: '#38bdf8', weight: 1.3, fillColor: '#163b63', fillOpacity: 0.96 }
+      : { color: '#3b82f6', weight: 0.8, fillColor: '#0f243e', fillOpacity: 0.92 };
+  }
+  if (mapStyle.value === 'esri-ocean') {
+    return isIndia
+      ? { color: '#0284c7', weight: 1.2, fillColor: '#0284c7', fillOpacity: 0.1 }
+      : { color: '#475569', weight: 0.55, fillColor: '#0f172a', fillOpacity: 0.03 };
+  }
+  return isIndia
+    ? { color: '#0284c7', weight: 1.2, fillOpacity: 0.05 }
+    : { color: '#64748b', weight: 0.4, fillOpacity: 0.01 };
+}
+
+function renderAtlasMarkings() {
+  if (!map || !graticuleLayer || !graticuleLabelsGroup) return;
+  graticuleLayer.clearLayers();
+  graticuleLabelsGroup.clearLayers();
+  if (!showAtlasMarkings.value) return;
+
+  const isLight = isLightBasemap();
+  const gridColor = isLight ? '#475569' : '#1e3a5f';
+  const gridOpacity = isLight ? 0.18 : 0.36;
+
+  // Standard 30° Latitude/Longitude Grid
+  for (let lat = -60; lat <= 60; lat += 30) {
+    if (lat === 0) continue;
+    L.polyline(
+      [
+        [lat, -360],
+        [lat, 540],
+      ],
+      {
+        color: gridColor,
+        weight: 0.65,
+        dashArray: '2 4',
+        opacity: gridOpacity,
+        interactive: false,
+      }
+    ).addTo(graticuleLayer);
+  }
+  for (let lng = -180; lng <= 360; lng += 30) {
+    const isPrime = lng === 0 || lng === 360;
+    const isIdl = lng === -180 || lng === 180;
+    L.polyline(
+      [
+        [-75, lng],
+        [80, lng],
+      ],
+      {
+        color: isPrime ? '#38bdf8' : isIdl ? '#a78bfa' : gridColor,
+        weight: isPrime || isIdl ? 1 : 0.65,
+        dashArray: isPrime || isIdl ? '6 4' : '2 4',
+        opacity: isPrime || isIdl ? (isLight ? 0.45 : 0.55) : gridOpacity,
+        interactive: false,
+      }
+    ).addTo(graticuleLayer);
+  }
+
+  // Named Geographic Parallels (Equator, Tropics, Arctic Circle)
+  const specialLines = [
+    { lat: 0, label: 'EQUATOR · 0°', color: '#38bdf8', lngAnchors: [-28, 72, 162, 332] },
+    { lat: 23.436, label: 'TROPIC OF CANCER · 23.5°N', color: '#f59e0b', lngAnchors: [-46, 62, 148, 314] },
+    { lat: -23.436, label: 'TROPIC OF CAPRICORN · 23.5°S', color: '#f59e0b', lngAnchors: [-22, 76, 165, 338] },
+    { lat: 66.56, label: 'ARCTIC CIRCLE · 66.5°N (NSR)', color: '#7dd3fc', lngAnchors: [2, 168] },
+  ];
+
+  for (const s of specialLines) {
+    L.polyline(
+      [
+        [s.lat, -360],
+        [s.lat, 540],
+      ],
+      {
+        color: s.color,
+        weight: s.lat === 0 ? 1.25 : 0.95,
+        dashArray: s.lat === 0 ? '7 4' : '5 5',
+        opacity: isLight ? 0.55 : 0.62,
+        interactive: false,
+      }
+    ).addTo(graticuleLayer);
+
+    for (const lng of s.lngAnchors) {
+      if (lng < -180 || lng > 360) continue;
+      const badgeColor = isLight ? '#0f172a' : s.color;
+      const bg = isLight ? 'rgba(255,255,255,0.82)' : 'rgba(6,16,32,0.78)';
+      const icon = L.divIcon({
+        className: 'atlas-marking-label',
+        html: `<div style="pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%);padding:1px 6px;border-radius:4px;background:${bg};border:1px solid ${s.color}55;font-family:monospace;font-size:9px;font-weight:700;letter-spacing:0.06em;color:${badgeColor};">${s.label}</div>`,
+        iconSize: [0, 0],
+      });
+      L.marker([s.lat, lng], { icon, interactive: false }).addTo(graticuleLabelsGroup);
+    }
+  }
+
+  // Meridian coordinate pills along low latitudes
+  const meridians = [
+    { lng: 0, text: '0° PRIME MERIDIAN' },
+    { lng: 60, text: '60°E' },
+    { lng: 90, text: '90°E' },
+    { lng: 120, text: '120°E' },
+    { lng: 180, text: '180° INTL DATE LINE' },
+    { lng: -60, text: '60°W' },
+    { lng: -120, text: '120°W' },
+  ];
+  for (const m of meridians) {
+    const labelColor = isLight ? 'rgba(15,23,42,0.68)' : 'rgba(148,163,184,0.72)';
+    const icon = L.divIcon({
+      className: 'atlas-meridian-label',
+      html: `<div style="pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%);font-family:monospace;font-size:8.5px;font-weight:700;color:${labelColor};background:${isLight ? 'rgba(255,255,255,0.65)' : 'rgba(6,16,32,0.6)'};padding:0 4px;border-radius:3px;">${m.text}</div>`,
+      iconSize: [0, 0],
+    });
+    L.marker([-48, m.lng], { icon, interactive: false }).addTo(graticuleLabelsGroup);
+  }
+}
+
+function renderCountryLabels() {
+  if (!map || !countryLabelsLayerGroup) return;
+  countryLabelsLayerGroup.clearLayers();
+  if (!showCountryLabels.value) return;
+
+  const isLight = isLightBasemap();
+  const zoom = currentZoom.value;
+
+  for (const offset of [0, 360]) {
+    for (const c of ATLAS_REGION_LABELS) {
+      if (zoom < (c.minZoom ?? 1)) continue;
+      const lng = c.lng + offset;
+      if (lng < -180 || lng > 360) continue;
+
+      const color = c.highlight
+        ? isLight
+          ? '#0369a1'
+          : '#38bdf8'
+        : isLight
+        ? 'rgba(15,23,42,0.72)'
+        : 'rgba(226,232,240,0.68)';
+      const shadow = isLight
+        ? '0 1px 2px rgba(255,255,255,0.9)'
+        : '0 1px 3px rgba(2,6,23,0.95)';
+      const fontSize = c.highlight ? '11.5px' : zoom >= 4 ? '10px' : '9px';
+
+      const icon = L.divIcon({
+        className: 'atlas-country-label',
+        html: `<div style="pointer-events:none;white-space:nowrap;transform:translate(-50%,-50%);font-size:${fontSize};font-weight:800;letter-spacing:0.15em;color:${color};text-shadow:${shadow};">${c.name}</div>`,
+        iconSize: [0, 0],
+      });
+      L.marker([c.lat, lng], { icon, interactive: false }).addTo(countryLabelsLayerGroup);
+    }
+  }
+}
+
 function updateTileLayer() {
   if (!map) return;
   if (tileLayer) {
@@ -362,19 +546,23 @@ function updateTileLayer() {
       'https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Base/MapServer/tile/{z}/{y}/{x}',
       { attribution: 'Tiles &copy; Esri &mdash; GEBCO, NOAA', maxZoom: 13 }
     ).addTo(map);
-    if (landLayer) landLayer.setStyle({ fillOpacity: 0.08, opacity: 0.25 });
-    if (graticuleLayer) graticuleLayer.eachLayer((l: any) => l.setStyle?.({ opacity: 0.15 }));
+  } else if (mapStyle.value === 'carto-voyager') {
+    tileLayer = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_labels_under/{z}/{x}/{y}{r}.png',
+      { attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 18 }
+    ).addTo(map);
   } else if (mapStyle.value === 'osm-standard') {
     tileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 18,
     }).addTo(map);
-    if (landLayer) landLayer.setStyle({ fillOpacity: 0.03, opacity: 0.18 });
-    if (graticuleLayer) graticuleLayer.eachLayer((l: any) => l.setStyle?.({ opacity: 0.1 }));
-  } else {
-    if (landLayer) landLayer.setStyle({ fillOpacity: 0.92, opacity: 0.85 });
-    if (graticuleLayer) graticuleLayer.eachLayer((l: any) => l.setStyle?.({ opacity: 0.35 }));
   }
+
+  if (landLayer) {
+    landLayer.setStyle((feat: any) => styleCountryFeature(feat));
+  }
+  renderAtlasMarkings();
+  renderCountryLabels();
 }
 
 function renderNightTerminator() {
@@ -417,7 +605,7 @@ function renderOceans() {
   oceansLayerGroup.clearLayers();
   if (!showOceanLabels.value) return;
 
-  const isLight = mapStyle.value === 'osm-standard' || mapStyle.value === 'esri-ocean';
+  const isLight = isLightBasemap();
   for (const offset of [0, 360]) {
     for (const label of OCEAN_LABELS) {
       const lng = label.lng + offset;
@@ -425,13 +613,13 @@ function renderOceans() {
       const icon = L.divIcon({
         className: 'ocean-label-icon',
         html: `<div style="pointer-events:none;white-space:nowrap;text-transform:uppercase;letter-spacing:${
-          label.kind === 'ocean' ? '0.2em' : '0.12em'
+          label.kind === 'ocean' ? '0.2em' : '0.13em'
         };font-size:${label.kind === 'ocean' ? '10.5px' : '9px'};font-weight:${
           label.kind === 'ocean' ? '700' : '600'
         };color:${
-          isLight ? 'rgba(15,23,42,0.58)' : 'rgba(125,211,252,0.45)'
+          isLight ? 'rgba(15,23,42,0.62)' : 'rgba(125,211,252,0.52)'
         };font-style:italic;text-shadow:${
-          isLight ? '0 1px 2px rgba(255,255,255,0.65)' : '0 1px 4px rgba(0,0,0,0.45)'
+          isLight ? '0 1px 2px rgba(255,255,255,0.75)' : '0 1px 4px rgba(0,0,0,0.55)'
         };transform:translate(-50%,-50%);">${label.name}</div>`,
         iconSize: [0, 0],
       });
@@ -463,6 +651,19 @@ function alignLngToRoute(lat: number, lng: number): number {
   return bestLng;
 }
 
+const KEY_WORLD_GATES = new Set([
+  'suez',
+  'hormuz',
+  'babel',
+  'malacca',
+  'panama',
+  'gibraltar',
+  'dover',
+  'goodhope',
+  'bosphorus',
+  'magellan',
+]);
+
 function renderChokepoints() {
   if (!map || !chokepointsLayerGroup) return;
   chokepointsLayerGroup.clearLayers();
@@ -471,6 +672,7 @@ function renderChokepoints() {
   const activeCpIds = new Set(route?.chokepoints.map((c) => c.id) ?? []);
   const endpoints = getUnwrappedEndpoints();
   const isCompactViewport = (mapContainer.value?.clientWidth ?? 800) < 640;
+  const zoom = currentZoom.value;
 
   let activeIdx = 0;
   for (const cp of CHOKEPOINTS) {
@@ -488,6 +690,8 @@ function renderChokepoints() {
         ? 'right'
         : cp.id === 'suez'
         ? 'left'
+        : cp.id === 'hormuz'
+        ? 'top'
         : activeIdx % 2 === 0
         ? 'top'
         : 'bottom';
@@ -500,7 +704,7 @@ function renderChokepoints() {
             <span style="width:11px;height:11px;background:#f59e0b;border:2px solid #fff;transform:rotate(45deg);box-shadow:0 0 12px rgba(245,158,11,0.9);display:block;"></span>
           </div>`
         : `<div style="transform:translate(-50%,-50%);cursor:pointer;">
-            <span style="width:8px;height:8px;background:rgba(245,158,11,0.72);border:1.5px solid #0f172a;transform:rotate(45deg);display:block;"></span>
+            <span style="width:8.5px;height:8.5px;background:rgba(245,158,11,0.85);border:1.5px solid #0f172a;transform:rotate(45deg);box-shadow:0 0 6px rgba(245,158,11,0.45);display:block;"></span>
           </div>`,
       iconSize: [0, 0],
     });
@@ -509,18 +713,35 @@ function renderChokepoints() {
       icon,
       alt: cp.name,
       title: cp.name,
-      zIndexOffset: isOnRoute ? 700 : 200,
+      zIndexOffset: isOnRoute ? 700 : 250,
     });
-    const showPerm =
+    const showPermRoute =
       isOnRoute && !tooCloseToEndpoint && (!isCompactViewport || cp.id !== 'babel');
-    if (showPerm) {
+    const showAtlasGateBadge =
+      !drillActive.value &&
+      !isOnRoute &&
+      showChokepoints.value &&
+      !tooCloseToEndpoint &&
+      ((!isCompactViewport && KEY_WORLD_GATES.has(cp.id)) || zoom >= 5);
+
+    if (showPermRoute) {
       marker.bindTooltip(
-        `<span style="font-weight:700;color:#fde68a;font-size:10.5px;">${shortChokepointLabel(cp.name)}</span>`,
+        `<span style="font-weight:700;color:#fde68a;font-size:10.5px;">◆ ${shortChokepointLabel(cp.name)}</span>`,
         {
           permanent: true,
           direction: dir,
           className: 'nautical-tooltip',
           offset: dir === 'top' ? [0, -8] : dir === 'bottom' ? [0, 8] : dir === 'left' ? [-8, 0] : [8, 0],
+        }
+      );
+    } else if (showAtlasGateBadge) {
+      marker.bindTooltip(
+        `<span>◆ ${shortChokepointLabel(cp.name)}</span>`,
+        {
+          permanent: true,
+          direction: dir,
+          className: 'atlas-gate-badge',
+          offset: dir === 'top' ? [0, -6] : dir === 'bottom' ? [0, 6] : dir === 'left' ? [-6, 0] : [6, 0],
         }
       );
     } else {
@@ -537,6 +758,19 @@ function renderChokepoints() {
   }
 }
 
+const FLAGSHIP_ATLAS_PORTS = new Set([
+  'vizhinjam',
+  'mumbai',
+  'mundra',
+  'singapore',
+  'rotterdam',
+  'fujairah',
+  'shanghai',
+  'colombo',
+  'durban',
+  'galathea',
+]);
+
 function renderPorts() {
   if (!map || !portsLayerGroup) return;
   portsLayerGroup.clearLayers();
@@ -545,6 +779,8 @@ function renderPorts() {
   const enrouteIds = new Set(route?.enroutePorts.map((p) => p.id) ?? []);
   const endpoints = getUnwrappedEndpoints();
   const originOnRight = endpoints ? endpoints.origin[1] >= endpoints.dest[1] : true;
+  const zoom = currentZoom.value;
+  const isCompactViewport = (mapContainer.value?.clientWidth ?? 800) < 640;
 
   for (const port of PORTS) {
     const isOrigin = !drillActive.value && route?.fromPort.id === port.id;
@@ -607,14 +843,35 @@ function renderPorts() {
         fillOpacity: 0.92,
       });
 
+      const tooCloseToEndpoints =
+        endpoints &&
+        (Math.hypot(port.lat - endpoints.origin[0], port.lng - endpoints.origin[1]) < 4.0 ||
+          Math.hypot(port.lat - endpoints.dest[0], port.lng - endpoints.dest[1]) < 4.0);
+      const showPermanentPortName =
+        !drillActive.value &&
+        !tooCloseToEndpoints &&
+        ((!isCompactViewport && FLAGSHIP_ATLAS_PORTS.has(port.id) && zoom >= 3) || zoom >= 5);
+
       if (!drillActive.value) {
-        circle.bindTooltip(
-          `<div style="min-width:160px;">
-            <div style="font-weight:700;color:#fff;">${port.name} <span style="color:#38bdf8;font-family:monospace;">${port.code}</span></div>
-            <div style="color:#cbd5e1;font-size:11px;">${port.country} · Draft: ${port.draftMeters}</div>
-          </div>`,
-          { direction: 'top', className: 'nautical-tooltip', offset: [0, -6] }
-        );
+        if (showPermanentPortName) {
+          circle.bindTooltip(
+            `<span>${shortPortLabel(port)}</span>`,
+            {
+              permanent: true,
+              direction: port.coast === 'W' ? 'left' : 'right',
+              className: 'atlas-port-badge',
+              offset: port.coast === 'W' ? [-6, 0] : [6, 0],
+            }
+          );
+        } else {
+          circle.bindTooltip(
+            `<div style="min-width:160px;">
+              <div style="font-weight:700;color:#fff;">${port.name} <span style="color:#38bdf8;font-family:monospace;">${port.code}</span></div>
+              <div style="color:#cbd5e1;font-size:11px;">${port.country} · Draft: ${port.draftMeters}</div>
+            </div>`,
+            { direction: 'top', className: 'nautical-tooltip', offset: [0, -6] }
+          );
+        }
       }
 
       circle.on('click', () => {
@@ -747,12 +1004,30 @@ onMounted(async () => {
   });
 
   graticuleLayer = L.layerGroup().addTo(map);
+  graticuleLabelsGroup = L.layerGroup().addTo(map);
   nightLayer = L.layerGroup().addTo(map);
   oceansLayerGroup = L.layerGroup().addTo(map);
+  countryLabelsLayerGroup = L.layerGroup().addTo(map);
   routeLayerGroup = L.layerGroup().addTo(map);
   measureLayerGroup = L.layerGroup().addTo(map);
   chokepointsLayerGroup = L.layerGroup().addTo(map);
   portsLayerGroup = L.layerGroup().addTo(map);
+
+  L.control.scale({ imperial: false, metric: true, position: 'bottomleft' }).addTo(map);
+
+  map.on('mousemove', (e: any) => {
+    const latStr = formatDms(e.latlng.lat, 'N', 'S');
+    const lngStr = formatDms(normalizeLng(e.latlng.lng), 'E', 'W');
+    cursorCoords.value = `${latStr} · ${lngStr}`;
+  });
+
+  map.on('zoomend', () => {
+    if (!map) return;
+    currentZoom.value = map.getZoom();
+    renderCountryLabels();
+    renderChokepoints();
+    renderPorts();
+  });
 
   map.on('click', (e: any) => {
     if (mapMode.value !== 'measure') return;
@@ -761,40 +1036,37 @@ onMounted(async () => {
     renderMeasure();
   });
 
-  const { default: worldAtlas } = await import('world-atlas/countries-110m.json');
+  const { default: worldAtlas } = await import('world-atlas/countries-50m.json');
   const countriesGeoJson = feature(worldAtlas as any, (worldAtlas as any).objects.countries);
   landLayer = L.geoJSON(countriesGeoJson as any, {
-    style: { color: '#2563eb', weight: 0.7, fillColor: '#0f2744', fillOpacity: 0.92 },
+    style: (feat: any) => styleCountryFeature(feat),
     interactive: false,
   }).addTo(map);
 
   updateTileLayer();
   renderRoute(true);
+  renderOceans();
+
+  let westWrapAdded = false;
+  let eastWrapAdded = false;
+  const ensureWorldWrap = () => {
+    if (!map || !landLayer) return;
+    const b = map.getBounds();
+    if (!westWrapAdded && b.getWest() < -155) {
+      westWrapAdded = true;
+      landLayer.addData(shiftGeoJsonLng(countriesGeoJson, -360) as any);
+    }
+    if (!eastWrapAdded && b.getEast() > 155) {
+      eastWrapAdded = true;
+      landLayer.addData(shiftGeoJsonLng(countriesGeoJson, 360) as any);
+    }
+  };
+  map.on('moveend', ensureWorldWrap);
+  ensureWorldWrap();
 
   wrapTimer = setTimeout(() => {
-    if (!map || !landLayer || !graticuleLayer) return;
-    landLayer.addData(shiftGeoJsonLng(countriesGeoJson, -360) as any);
-    landLayer.addData(shiftGeoJsonLng(countriesGeoJson, 360) as any);
-    for (let lat = -60; lat <= 60; lat += 30) {
-      L.polyline([[lat, -360], [lat, 540]], {
-        color: lat === 0 ? '#38bdf8' : '#1e3a5f',
-        weight: lat === 0 ? 1 : 0.6,
-        dashArray: lat === 0 ? '6 4' : '2 4',
-        opacity: 0.35,
-        interactive: false,
-      }).addTo(graticuleLayer);
-    }
-    for (let lng = -180; lng <= 360; lng += 30) {
-      L.polyline([[-75, lng], [80, lng]], {
-        color: '#1e3a5f',
-        weight: 0.6,
-        dashArray: '2 4',
-        opacity: 0.35,
-        interactive: false,
-      }).addTo(graticuleLayer);
-    }
+    if (!map) return;
     renderNightTerminator();
-    renderOceans();
   }, 150);
 });
 
@@ -811,6 +1083,8 @@ watch([fromPortId, toPortId, routingVia, useGreatCircle], () => renderRoute(true
 watch([showAllPorts], () => renderPorts());
 watch([showChokepoints], () => renderChokepoints());
 watch([showOceanLabels], () => renderOceans());
+watch([showCountryLabels], () => renderCountryLabels());
+watch([showAtlasMarkings], () => renderAtlasMarkings());
 watch([showDayNight], () => renderNightTerminator());
 watch(mapStyle, () => {
   updateTileLayer();
@@ -1001,7 +1275,8 @@ watch(mapStyle, () => {
             aria-label="Map layer style"
             class="w-full rounded-lg border border-sky-400/20 bg-[#061020] px-2.5 py-1.5 text-xs text-slate-200"
           >
-            <option value="vector-ecdis">ECDIS Vector Chart (Instant)</option>
+            <option value="vector-ecdis">Atlas Vector Chart (50m Instant)</option>
+            <option value="carto-voyager">Carto Atlas (Countries &amp; Labels)</option>
             <option value="esri-ocean">Esri World Ocean Bathymetry</option>
             <option value="osm-standard">OpenStreetMap (Detailed)</option>
           </select>
@@ -1055,15 +1330,23 @@ watch(mapStyle, () => {
           <div class="flex flex-wrap items-center gap-3">
             <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
               <input v-model="showAllPorts" type="checkbox" class="rounded bg-slate-900 text-sky-400" />
-              <span>All Ports</span>
+              <span>Ports</span>
             </label>
             <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
               <input v-model="showChokepoints" type="checkbox" class="rounded bg-slate-900 text-amber-400" />
               <span>Chokepoints</span>
             </label>
             <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+              <input v-model="showCountryLabels" type="checkbox" class="rounded bg-slate-900 text-indigo-300" />
+              <span>Countries</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
               <input v-model="showOceanLabels" type="checkbox" class="rounded bg-slate-900 text-cyan-400" />
-              <span>Oceans</span>
+              <span>Oceans/Seas</span>
+            </label>
+            <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
+              <input v-model="showAtlasMarkings" type="checkbox" class="rounded bg-slate-900 text-amber-300" />
+              <span>Tropics/Grid</span>
             </label>
             <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-300">
               <input v-model="useGreatCircle" type="checkbox" class="rounded bg-slate-900 text-emerald-400" />
@@ -1081,6 +1364,20 @@ watch(mapStyle, () => {
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-sky-400"></span>India Major</span>
             <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rotate-45 bg-amber-400 inline-block"></span>Gate</span>
           </div>
+        </div>
+
+        <!-- Quick Regional Atlas Focus Bar -->
+        <div class="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-sky-400/10 bg-[#061020]/90 text-[11px]">
+          <span class="text-slate-400 font-semibold uppercase tracking-wider mr-1 text-[10px]">Atlas Focus:</span>
+          <button
+            v-for="reg in ATLAS_QUICK_REGIONS"
+            :key="reg.id"
+            type="button"
+            @click="focusOnCoords(reg.lat, reg.lng, reg.zoom)"
+            class="px-2 py-0.5 rounded-md border border-sky-400/20 bg-slate-900/80 text-slate-300 hover:text-sky-200 hover:border-sky-400/50 transition-colors"
+          >
+            {{ reg.label }}
+          </button>
         </div>
 
         <!-- Port Drill HUD Overlay -->
@@ -1139,7 +1436,31 @@ watch(mapStyle, () => {
           </button>
         </div>
 
-        <div ref="mapContainer" class="w-full h-[460px] sm:h-[540px] lg:h-[600px] relative z-0"></div>
+        <div class="relative">
+          <div ref="mapContainer" class="w-full h-[460px] sm:h-[540px] lg:h-[600px] relative z-0"></div>
+
+          <!-- Compass Rose Overlay -->
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute top-3 right-3 z-[400] w-12 h-12 rounded-full bg-[#061020]/75 border border-sky-400/25 flex items-center justify-center shadow-lg"
+          >
+            <svg viewBox="0 0 40 40" class="w-9 h-9 text-sky-300">
+              <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="1" />
+              <polygon points="20,4 22.5,18 20,16 17.5,18" fill="#f59e0b" />
+              <polygon points="20,36 22.5,22 20,24 17.5,22" fill="currentColor" fill-opacity="0.45" />
+              <polygon points="4,20 18,17.5 16,20 18,22.5" fill="currentColor" fill-opacity="0.45" />
+              <polygon points="36,20 22,17.5 24,20 22,22.5" fill="currentColor" fill-opacity="0.45" />
+              <text x="20" y="9" text-anchor="middle" fill="#fde68a" font-size="5.5" font-weight="800">N</text>
+            </svg>
+          </div>
+
+          <!-- Live Cursor Coordinates & Zoom HUD -->
+          <div
+            class="pointer-events-none absolute bottom-6 right-3 z-[400] px-2.5 py-1 rounded-md bg-[#061020]/85 border border-sky-400/25 text-[11px] font-mono text-sky-200 shadow-lg"
+          >
+            {{ cursorCoords }} · Z{{ currentZoom }}
+          </div>
+        </div>
       </div>
 
       <!-- Right Sidebar: Voyage Analysis & Selected Entity -->
