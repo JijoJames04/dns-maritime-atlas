@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import type * as ThreeNS from 'three';
+import type { OrbitControls as OrbitControlsType } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   Compass,
   Eye,
@@ -103,34 +103,41 @@ const filteredParts = computed(() =>
     : visibleShipParts.value.filter((p) => p.category === activeCategory.value)
 );
 
-let renderer: THREE.WebGLRenderer | null = null;
-let scene: THREE.Scene | null = null;
-let camera: THREE.PerspectiveCamera | null = null;
-let controls: OrbitControls | null = null;
+let THREE!: typeof ThreeNS;
+let renderer: ThreeNS.WebGLRenderer | null = null;
+let scene: ThreeNS.Scene | null = null;
+let camera: ThreeNS.PerspectiveCamera | null = null;
+let controls: OrbitControlsType | null = null;
 let animFrame = 0;
-let radarMesh: THREE.Object3D | null = null;
-let ambientLight: THREE.AmbientLight | null = null;
-let dirLight: THREE.DirectionalLight | null = null;
-let waterMesh: THREE.Mesh | null = null;
-let shipGroup: THREE.Group | null = null;
-let hullMeshes: THREE.Mesh[] = [];
-let superGroup: THREE.Group | null = null;
-let cargoGroup: THREE.Group | null = null;
-let navLightPoints: THREE.PointLight[] = [];
-let hotspotMeshes: { part: ShipPart; mesh: THREE.Mesh }[] = [];
+let radarMesh: ThreeNS.Object3D | null = null;
+let ambientLight: ThreeNS.AmbientLight | null = null;
+let dirLight: ThreeNS.DirectionalLight | null = null;
+let waterMesh: ThreeNS.Mesh | null = null;
+let shipGroup: ThreeNS.Group | null = null;
+let hullMeshes: ThreeNS.Mesh[] = [];
+let superGroup: ThreeNS.Group | null = null;
+let cargoGroup: ThreeNS.Group | null = null;
+let navLightPoints: { parent: ThreeNS.Object3D; light: ThreeNS.PointLight }[] = [];
+let hotspotMeshes: { part: ShipPart; mesh: ThreeNS.Mesh }[] = [];
 let renderScheduled = false;
 let scheduleRender: () => void = () => {};
+let hostWidth = 800;
+let hostHeight = 520;
+let disposed = false;
+const unmountCleanups: (() => void)[] = [];
+
+const yieldToMain = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 let camTween: {
-  startPos: THREE.Vector3;
-  endPos: THREE.Vector3;
-  startTarget: THREE.Vector3;
-  endTarget: THREE.Vector3;
+  startPos: ThreeNS.Vector3;
+  endPos: ThreeNS.Vector3;
+  startTarget: ThreeNS.Vector3;
+  endTarget: ThreeNS.Vector3;
   progress: number;
 } | null = null;
 
 function flyTo(pos: [number, number, number], target: [number, number, number]) {
-  if (!camera || !controls) return;
+  if (!camera || !controls || !THREE) return;
   camTween = {
     startPos: camera.position.clone(),
     endPos: new THREE.Vector3(...pos),
@@ -161,7 +168,7 @@ function selectPart(part: ShipPart) {
 }
 
 function resetCamera() {
-  const isMobile = (canvasHost.value?.clientWidth ?? 800) < 640;
+  const isMobile = hostWidth < 640;
   flyTo(isMobile ? [13.5, 6.2, 13.8] : [10.5, 5.2, 10.5], [0, 1.0, 0]);
 }
 
@@ -173,24 +180,34 @@ function setPresetView(view: 'full' | 'bow' | 'bridge' | 'stern' | 'under') {
   if (view === 'under') flyTo([4.0, -2.5, 7.5], [0, -0.3, 0]);
 }
 
+function syncNightLights() {
+  for (const item of navLightPoints) {
+    if (nightMode.value) {
+      if (item.light.parent !== item.parent) item.parent.add(item.light);
+      item.light.intensity = 4.8;
+    } else if (item.light.parent) {
+      item.parent.remove(item.light);
+    }
+  }
+}
+
 function toggleNightMode() {
   nightMode.value = !nightMode.value;
-  if (!scene || !ambientLight || !dirLight || !waterMesh) return;
+  if (!scene || !ambientLight || !dirLight || !waterMesh || !THREE) return;
   if (nightMode.value) {
     scene.background = new THREE.Color(0x020712);
     scene.fog = new THREE.FogExp2(0x020712, 0.025);
     ambientLight.intensity = 0.32;
     dirLight.intensity = 0.42;
-    (waterMesh.material as THREE.MeshBasicMaterial).color.setHex(0x031124);
-    navLightPoints.forEach((l) => (l.intensity = 4.8));
+    (waterMesh.material as ThreeNS.MeshBasicMaterial).color.setHex(0x031124);
   } else {
     scene.background = new THREE.Color(0x071529);
     scene.fog = new THREE.FogExp2(0x071529, 0.02);
     ambientLight.intensity = 0.85;
     dirLight.intensity = 1.5;
-    (waterMesh.material as THREE.MeshBasicMaterial).color.setHex(0x0a2e52);
-    navLightPoints.forEach((l) => (l.intensity = 1.6));
+    (waterMesh.material as ThreeNS.MeshBasicMaterial).color.setHex(0x0a2e52);
   }
+  syncNightLights();
   scheduleRender();
 }
 
@@ -221,8 +238,9 @@ function nextPartDrill() {
 }
 
 function applyHullVisualFlags() {
+  if (!THREE) return;
   for (const m of hullMeshes) {
-    const mat = m.material as THREE.MeshLambertMaterial;
+    const mat = m.material as ThreeNS.MeshLambertMaterial;
     mat.transparent = cutawayMode.value;
     mat.opacity = cutawayMode.value ? 0.25 : 1;
     mat.depthWrite = !cutawayMode.value;
@@ -245,7 +263,7 @@ function applyHullVisualFlags() {
 }
 
 function rebuildShipGeometry() {
-  if (!shipGroup) return;
+  if (!shipGroup || !THREE) return;
   while (shipGroup.children.length > 0) {
     shipGroup.remove(shipGroup.children[0]!);
   }
@@ -365,10 +383,9 @@ function rebuildShipGeometry() {
   );
   fwdLightBulb.position.set(4.6, hullType.value === 'car' ? 3.7 : 2.75, 0);
   shipGroup.add(fwdLightBulb);
-  const fwdPoint = new THREE.PointLight(0xffffff, 1.6, 5);
+  const fwdPoint = new THREE.PointLight(0xffffff, 4.8, 5);
   fwdPoint.position.copy(fwdLightBulb.position);
-  shipGroup.add(fwdPoint);
-  navLightPoints.push(fwdPoint);
+  navLightPoints.push({ parent: shipGroup, light: fwdPoint });
 
   // --- CARGO CONFIG PER SHIP TYPE ---
   cargoGroup = new THREE.Group();
@@ -474,18 +491,16 @@ function rebuildShipGeometry() {
     new THREE.MeshBasicMaterial({ color: 0x10b981 })
   );
   stbdLamp.position.set(-3.2, 2.92 + baseY, 1.42);
-  const stbdLight = new THREE.PointLight(0x10b981, 1.8, 4.5);
+  const stbdLight = new THREE.PointLight(0x10b981, 4.8, 4.5);
   stbdLight.position.copy(stbdLamp.position);
-  navLightPoints.push(stbdLight);
 
   const portLamp = new THREE.Mesh(
     new THREE.SphereGeometry(0.08, 12, 12),
     new THREE.MeshBasicMaterial({ color: 0xef4444 })
   );
   portLamp.position.set(-3.2, 2.92 + baseY, -1.42);
-  const portLight = new THREE.PointLight(0xef4444, 1.8, 4.5);
+  const portLight = new THREE.PointLight(0xef4444, 4.8, 4.5);
   portLight.position.copy(portLamp.position);
-  navLightPoints.push(portLight);
 
   const monkeyDeck = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 1.68), whiteSuperMat);
   monkeyDeck.position.set(-3.4, 3.23 + baseY, 0);
@@ -496,9 +511,8 @@ function rebuildShipGeometry() {
     new THREE.MeshBasicMaterial({ color: 0xffffff })
   );
   aftLightBulb.position.set(-3.55, 4.48 + baseY, 0);
-  const aftPoint = new THREE.PointLight(0xffffff, 1.8, 5);
+  const aftPoint = new THREE.PointLight(0xffffff, 4.8, 5);
   aftPoint.position.copy(aftLightBulb.position);
-  navLightPoints.push(aftPoint);
 
   const radarGroup = new THREE.Group();
   radarGroup.position.set(-3.2, 3.55 + baseY, 0);
@@ -517,10 +531,16 @@ function rebuildShipGeometry() {
 
   superGroup.add(
     acc1, acc2, acc3, wheelhouse, bridgeWindows, bridgeWings,
-    stbdLamp, stbdLight, portLamp, portLight,
-    monkeyDeck, mainMast, aftLightBulb, aftPoint, radarGroup,
+    stbdLamp, portLamp,
+    monkeyDeck, mainMast, aftLightBulb, radarGroup,
     funnelBase, funnelTop
   );
+  navLightPoints.push(
+    { parent: superGroup, light: stbdLight },
+    { parent: superGroup, light: portLight },
+    { parent: superGroup, light: aftPoint }
+  );
+  syncNightLights();
 
   for (const zSign of [-1, 1]) {
     const boat = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.55, 6, 10), orangeSafetyMat);
@@ -596,25 +616,50 @@ function rebuildShipGeometry() {
   applyHullVisualFlags();
 }
 
-onMounted(() => {
+onBeforeUnmount(() => {
+  disposed = true;
+  cancelAnimationFrame(animFrame);
+  for (const cleanup of unmountCleanups) cleanup();
+  unmountCleanups.length = 0;
+  controls?.dispose();
+  renderer?.dispose();
+  controls = null;
+  renderer = null;
+  scene = null;
+  camera = null;
+});
+
+onMounted(async () => {
   if (!canvasHost.value) return;
   const host = canvasHost.value;
-  const width = host.clientWidth || 800;
-  const height = host.clientHeight || 520;
+  hostWidth = host.clientWidth || 800;
+  hostHeight = host.clientHeight || 520;
+
+  // Yield before evaluating Three.js so Vue hydration finishes cleanly without a long task
+  await yieldToMain();
+  if (disposed || !canvasHost.value) return;
+
+  const threeMod = await import('../utils/shipThreeBundle');
+  THREE = threeMod as unknown as typeof ThreeNS;
+  const { OrbitControls } = threeMod;
+  if (disposed || !canvasHost.value) return;
+
+  await yieldToMain();
+  if (disposed) return;
 
   scene = new THREE.Scene();
   scene.background = new THREE.Color(0x071529);
   scene.fog = new THREE.FogExp2(0x071529, 0.02);
 
-  camera = new THREE.PerspectiveCamera(44, width / height, 0.1, 120);
-  if (width < 640) {
+  camera = new THREE.PerspectiveCamera(44, hostWidth / hostHeight, 0.1, 120);
+  if (hostWidth < 640) {
     camera.position.set(13.5, 6.2, 13.8);
   } else {
     camera.position.set(10.5, 5.2, 10.5);
   }
 
-  renderer = new THREE.WebGLRenderer({ antialias: width >= 768, powerPreference: 'high-performance' });
-  renderer.setSize(width, height);
+  renderer = new THREE.WebGLRenderer({ antialias: hostWidth >= 768, powerPreference: 'default' });
+  renderer.setSize(hostWidth, hostHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   host.appendChild(renderer.domElement);
 
@@ -655,7 +700,6 @@ onMounted(() => {
 
   shipGroup = new THREE.Group();
   scene.add(shipGroup);
-  rebuildShipGeometry();
 
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
@@ -678,19 +722,26 @@ onMounted(() => {
       if (found) selectPart(found.part);
     }
   };
-  renderer.domElement.addEventListener('pointerdown', onPointerDown);
-  renderer.domElement.addEventListener('pointerup', onPointerUp);
+  const canvasDom = renderer.domElement;
+  canvasDom.addEventListener('pointerdown', onPointerDown, { passive: true });
+  canvasDom.addEventListener('pointerup', onPointerUp, { passive: true });
 
   const onResize = () => {
     if (!canvasHost.value || !renderer || !camera) return;
-    const w = canvasHost.value.clientWidth;
-    const h = canvasHost.value.clientHeight;
-    camera.aspect = w / h;
+    hostWidth = canvasHost.value.clientWidth || hostWidth;
+    hostHeight = canvasHost.value.clientHeight || hostHeight;
+    camera.aspect = hostWidth / hostHeight;
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    renderer.setSize(hostWidth, hostHeight);
     scheduleRender();
   };
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', onResize, { passive: true });
+
+  unmountCleanups.push(() => {
+    window.removeEventListener('resize', onResize);
+    canvasDom.removeEventListener('pointerdown', onPointerDown);
+    canvasDom.removeEventListener('pointerup', onPointerUp);
+  });
 
   const tempVec = new THREE.Vector3();
   const clock = new THREE.Clock();
@@ -722,9 +773,9 @@ onMounted(() => {
 
     if (renderer && scene && camera) {
       renderer.render(scene, camera);
-      if (showLabels.value && canvasHost.value && shipGroup) {
-        const w = canvasHost.value.clientWidth;
-        const h = canvasHost.value.clientHeight;
+      if (showLabels.value && shipGroup) {
+        const w = hostWidth;
+        const h = hostHeight;
         const rawPins = visibleShipParts.value.map((p, idx) => {
           tempVec.set(
             p.position[0] * shipGroup!.scale.x,
@@ -779,21 +830,18 @@ onMounted(() => {
   };
 
   scheduleRender = () => {
-    if (renderScheduled) return;
+    if (renderScheduled || disposed) return;
     renderScheduled = true;
     animFrame = requestAnimationFrame(renderFrame);
   };
 
-  scheduleRender();
+  await yieldToMain();
+  if (disposed) return;
+  rebuildShipGeometry();
 
-  onBeforeUnmount(() => {
-    cancelAnimationFrame(animFrame);
-    window.removeEventListener('resize', onResize);
-    renderer?.domElement.removeEventListener('pointerdown', onPointerDown);
-    renderer?.domElement.removeEventListener('pointerup', onPointerUp);
-    controls?.dispose();
-    renderer?.dispose();
-  });
+  await yieldToMain();
+  if (disposed) return;
+  scheduleRender();
 });
 
 watch(hullType, () => {
@@ -1002,7 +1050,7 @@ watch(showLabels, () => scheduleRender());
           </div>
 
           <!-- 3D Host + Overlay Pins -->
-          <div class="relative w-full h-[380px] sm:h-[470px] lg:h-[520px] select-none overflow-hidden">
+          <div style="contain: layout style paint;" class="relative w-full h-[380px] sm:h-[470px] lg:h-[520px] select-none overflow-hidden">
             <div ref="canvasHost" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
 
             <template v-if="showLabels">
@@ -1013,11 +1061,11 @@ watch(showLabels, () => scheduleRender());
                 type="button"
                 :title="pin.name"
                 @click="selectPart(visibleShipParts.find((p) => p.id === pin.id)!)"
-                :style="{ left: `${pin.x}px`, top: `${pin.y}px` }"
-                class="absolute -translate-x-1/2 -translate-y-1/2 rounded-full font-bold whitespace-nowrap border transition-transform hover:scale-110 shadow-lg"
+                :style="{ transform: `translate3d(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px, 0) translate(-50%, -50%)` }"
+                class="absolute left-0 top-0 rounded-full font-bold whitespace-nowrap border transition-transform hover:scale-110 shadow-lg"
                 :class="
                   selectedPart.id === pin.id && !partDrillActive
-                    ? 'px-2.5 py-1 text-[11px] bg-sky-500 text-slate-950 border-white z-20 scale-105'
+                    ? 'px-2.5 py-1 text-[11px] bg-sky-500 text-slate-950 border-white z-20'
                     : pin.isInternal
                     ? 'w-6 h-6 flex items-center justify-center text-[10px] bg-emerald-950/90 text-emerald-300 border-emerald-400/60 z-10'
                     : 'w-6 h-6 flex items-center justify-center text-[10px] bg-[#050c17]/90 text-sky-200 border-sky-400/50 z-10'
@@ -1160,7 +1208,7 @@ watch(showLabels, () => scheduleRender());
     </div>
 
     <!-- TAB 3: DIMENSIONS & TONNAGE -->
-    <div v-show="activeSubTab === 'dimensions'" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div v-show="activeSubTab === 'dimensions'" style="content-visibility: auto; contain-intrinsic-size: 1px 420px;" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <article
         v-for="dim in SHIP_DIMENSIONS"
         :key="dim.abbr"

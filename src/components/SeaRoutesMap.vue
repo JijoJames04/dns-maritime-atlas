@@ -2,7 +2,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type * as LeafletNS from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { feature } from 'topojson-client';
 import {
   Anchor,
   ArrowLeftRight,
@@ -475,7 +474,7 @@ function renderAtlasMarkings() {
     ).addTo(graticuleLayer);
 
     for (const lng of s.lngAnchors) {
-      if (lng < -180 || lng > 360) continue;
+      if (lng < -180 || (eastLabelsEnabled ? lng > 360 : lng > 180)) continue;
       const badgeColor = isLight ? '#0f172a' : s.color;
       const bg = isLight ? 'rgba(255,255,255,0.82)' : 'rgba(6,16,32,0.78)';
       const icon = L.divIcon({
@@ -678,6 +677,14 @@ const KEY_WORLD_GATES = new Set([
 ]);
 
 let lastPlacedGatePoints: { x: number; y: number }[] = [];
+let cachedMapSize: { x: number; y: number } = { x: 910, y: 600 };
+let isMapDisposed = false;
+const yieldToMain = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function syncCachedMapSize() {
+  if (!map) return;
+  cachedMapSize = map.getSize();
+}
 
 function isLabelInsideSafeFrame(
   pt: { x: number; y: number },
@@ -712,9 +719,9 @@ function renderChokepoints() {
   const route = computedRoute.value;
   const activeCpIds = new Set(route?.chokepoints.map((c) => c.id) ?? []);
   const endpoints = getUnwrappedEndpoints();
-  const isCompactViewport = (mapContainer.value?.clientWidth ?? 800) < 640;
+  const mapSize = cachedMapSize;
+  const isCompactViewport = mapSize.x < 640;
   const zoom = currentZoom.value;
-  const mapSize = map.getSize();
 
   const placedGatePts: { x: number; y: number }[] = [];
   if (zoom >= 4 && endpoints) {
@@ -851,8 +858,8 @@ function renderPorts() {
   const endpoints = getUnwrappedEndpoints();
   const originOnRight = endpoints ? endpoints.origin[1] >= endpoints.dest[1] : true;
   const zoom = currentZoom.value;
-  const mapSize = map.getSize();
-  const isCompactViewport = (mapContainer.value?.clientWidth ?? 800) < 640;
+  const mapSize = cachedMapSize;
+  const isCompactViewport = mapSize.x < 640;
 
   // Track placed screen-space labels only when zoomed in (>=4) to avoid forced DOM layout reflow at initial world load
   const placedCoords: [number, number][] = [];
@@ -1115,14 +1122,36 @@ function renderRoute(fitBounds = true, animateBounds = true) {
 
 let wrapTimer: ReturnType<typeof setTimeout> | null = null;
 
+onBeforeUnmount(() => {
+  isMapDisposed = true;
+  if (wrapTimer) clearTimeout(wrapTimer);
+  stopPortDrill();
+  if (map) {
+    map.remove();
+    map = null;
+  }
+});
+
 onMounted(async () => {
   if (!mapContainer.value) return;
   try {
     drillBestStreak.value = Number(localStorage.getItem('dns_best_port_streak') || '0');
   } catch {}
 
-  const leafletModule = await import('leaflet');
+  // Yield first frame so Vue hydration finishes without blocking main thread
+  await yieldToMain();
+  if (isMapDisposed || !mapContainer.value) return;
+
+  const [leafletModule, { feature }, { default: atlas110 }] = await Promise.all([
+    import('leaflet'),
+    import('topojson-client'),
+    import('world-atlas/countries-110m.json'),
+  ]);
   L = (leafletModule.default ?? leafletModule) as typeof LeafletNS;
+  if (isMapDisposed || !mapContainer.value) return;
+
+  await yieldToMain();
+  if (isMapDisposed || !mapContainer.value) return;
 
   map = L.map(mapContainer.value, {
     center: [16, 62],
@@ -1145,7 +1174,9 @@ onMounted(async () => {
   portsLayerGroup = L.layerGroup().addTo(map);
 
   L.control.scale({ imperial: false, metric: true, position: 'bottomleft' }).addTo(map);
+  syncCachedMapSize();
 
+  map.on('resize', syncCachedMapSize);
   map.on('mousemove', (e: any) => {
     const latStr = formatDms(e.latlng.lat, 'N', 'S');
     const lngStr = formatDms(normalizeLng(e.latlng.lng), 'E', 'W');
@@ -1159,15 +1190,17 @@ onMounted(async () => {
     renderMeasure();
   });
 
-  // Start with lightweight 110m vector coast for fast first interaction, then upgrade to crisp 50m on zoom >= 4 or pan
-  const { default: atlas110 } = await import('world-atlas/countries-110m.json');
-  if (!map) return;
+  await yieldToMain();
+  if (isMapDisposed || !map) return;
 
   let activeGeoJson = feature(atlas110 as any, (atlas110 as any).objects.countries) as any;
   let upgraded50m = false;
   let upgrading50m = false;
   let westWrapAdded = false;
   let eastWrapAdded = false;
+
+  await yieldToMain();
+  if (isMapDisposed || !map) return;
 
   landLayer = L.geoJSON(activeGeoJson, {
     style: (feat: any) => styleCountryFeature(feat),
@@ -1186,6 +1219,7 @@ onMounted(async () => {
       landLayer.addData(shiftGeoJsonLng(activeGeoJson, 360) as any);
       if (!eastLabelsEnabled) {
         eastLabelsEnabled = true;
+        renderAtlasMarkings();
         renderCountryLabels();
         renderOceans();
       }
@@ -1196,7 +1230,7 @@ onMounted(async () => {
     if (upgraded50m || upgrading50m || !map || !landLayer) return;
     upgrading50m = true;
     const { default: atlas50 } = await import('world-atlas/countries-50m.json');
-    if (!map || !landLayer) return;
+    if (isMapDisposed || !map || !landLayer) return;
     upgraded50m = true;
     activeGeoJson = feature(atlas50 as any, (atlas50 as any).objects.countries) as any;
     westWrapAdded = false;
@@ -1207,6 +1241,12 @@ onMounted(async () => {
     ensureWorldWrap();
   };
 
+  updateTileLayer();
+  renderRoute(true, false);
+  renderOceans();
+  ensureWorldWrap();
+
+  // Register navigation listeners after initial fitBounds so initial overlays do not render twice
   map.on('zoomend', () => {
     if (!map) return;
     currentZoom.value = map.getZoom();
@@ -1219,24 +1259,10 @@ onMounted(async () => {
   map.on('moveend', ensureWorldWrap);
   map.once('dragstart', () => void upgradeTo50m());
 
-  updateTileLayer();
-  renderRoute(true, false);
-  renderOceans();
-  ensureWorldWrap();
-
   wrapTimer = setTimeout(() => {
-    if (!map) return;
+    if (!map || isMapDisposed) return;
     renderNightTerminator();
   }, 150);
-});
-
-onBeforeUnmount(() => {
-  if (wrapTimer) clearTimeout(wrapTimer);
-  stopPortDrill();
-  if (map) {
-    map.remove();
-    map = null;
-  }
 });
 
 watch([fromPortId, toPortId, routingVia, useGreatCircle], () => renderRoute(true));

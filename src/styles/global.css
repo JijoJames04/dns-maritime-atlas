@@ -32,6 +32,7 @@ body {
 .leaflet-container {
   background: #061325 !important;
   font-family: var(--font-sans) !important;
+  contain: layout style paint;
 }
 
 .nautical-tooltip {
@@ -109,4 +110,5 @@ body {
 
 .beacon-pulse {
   animation: pulseBeacon 2s ease-in-out infinite;
+  will-change: transform, opacity;
 }
