@@ -181,14 +181,14 @@ function toggleNightMode() {
     scene.fog = new THREE.FogExp2(0x020712, 0.025);
     ambientLight.intensity = 0.32;
     dirLight.intensity = 0.42;
-    (waterMesh.material as THREE.MeshLambertMaterial).color.setHex(0x031124);
+    (waterMesh.material as THREE.MeshBasicMaterial).color.setHex(0x031124);
     navLightPoints.forEach((l) => (l.intensity = 4.8));
   } else {
     scene.background = new THREE.Color(0x071529);
     scene.fog = new THREE.FogExp2(0x071529, 0.02);
     ambientLight.intensity = 0.85;
     dirLight.intensity = 1.5;
-    (waterMesh.material as THREE.MeshLambertMaterial).color.setHex(0x0a2e52);
+    (waterMesh.material as THREE.MeshBasicMaterial).color.setHex(0x0a2e52);
     navLightPoints.forEach((l) => (l.intensity = 1.6));
   }
   scheduleRender();
@@ -561,8 +561,9 @@ function rebuildShipGeometry() {
   propHub.rotation.z = Math.PI / 2;
   propHub.position.set(-6.35, -0.42, 0);
   shipGroup.add(poopDeck, propHub);
+  const bladeGeo = new THREE.BoxGeometry(0.05, 0.36, 0.12);
   for (let b = 0; b < 4; b++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.12), brassMat);
+    const blade = new THREE.Mesh(bladeGeo, brassMat);
     blade.position.set(-6.35, -0.42, 0);
     blade.rotation.x = (b * Math.PI) / 2;
     shipGroup.add(blade);
@@ -571,26 +572,22 @@ function rebuildShipGeometry() {
   rudder.position.set(-6.68, -0.42, 0);
   shipGroup.add(rudder);
 
+  const plimsollMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+  const plimsollDiscGeo = new THREE.RingGeometry(0.11, 0.15, 16);
+  const plimsollBarGeo = new THREE.PlaneGeometry(0.42, 0.045);
   for (const zSign of [-1, 1]) {
-    const disc = new THREE.Mesh(
-      new THREE.RingGeometry(0.11, 0.15, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-    );
+    const disc = new THREE.Mesh(plimsollDiscGeo, plimsollMat);
     disc.position.set(0, 0.16, zSign * 1.26);
-    const bar = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.42, 0.045),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
-    );
+    const bar = new THREE.Mesh(plimsollBarGeo, plimsollMat);
     bar.position.set(0, 0.16, zSign * 1.265);
     shipGroup.add(disc, bar);
   }
 
-  // Hotspots
+  // Hotspots (shared geometry & invisible material for raycasting)
+  const hotspotGeo = new THREE.SphereGeometry(0.28, 10, 8);
+  const hotspotMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 });
   hotspotMeshes = visibleShipParts.value.map((part) => {
-    const sphere = new THREE.Mesh(
-      new THREE.SphereGeometry(0.28, 12, 12),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0 })
-    );
+    const sphere = new THREE.Mesh(hotspotGeo, hotspotMat);
     sphere.position.set(...part.position);
     shipGroup!.add(sphere);
     return { part, mesh: sphere };
@@ -639,20 +636,20 @@ onMounted(() => {
   rimLight.position.set(-10, 8, -12);
   scene.add(rimLight);
 
-  const waterGeo = new THREE.PlaneGeometry(90, 90, 12, 12);
+  const waterGeo = new THREE.PlaneGeometry(90, 90, 1, 1);
   waterGeo.rotateX(-Math.PI / 2);
   waterMesh = new THREE.Mesh(
     waterGeo,
-    new THREE.MeshLambertMaterial({
+    new THREE.MeshBasicMaterial({
       color: 0x0a2e52,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.85,
     })
   );
   waterMesh.position.y = -0.05;
   scene.add(waterMesh);
 
-  const grid = new THREE.GridHelper(32, 32, 0x1e4976, 0x0f2744);
+  const grid = new THREE.GridHelper(32, 20, 0x1e4976, 0x0f2744);
   grid.position.y = -0.03;
   scene.add(grid);
 
@@ -1130,7 +1127,7 @@ watch(showLabels, () => scheduleRender());
     </div>
 
     <!-- TAB 2: 10 SHIP TYPES -->
-    <div v-show="activeSubTab === 'types'" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+    <div v-show="activeSubTab === 'types'" style="content-visibility: auto; contain-intrinsic-size: 1px 700px;" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
       <article
         v-for="ship in SHIP_TYPES"
         :key="ship.id"

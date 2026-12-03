@@ -50,7 +50,7 @@ const showOceanLabels = ref<boolean>(true);
 const showCountryLabels = ref<boolean>(true);
 const showAtlasMarkings = ref<boolean>(true);
 const showDayNight = ref<boolean>(false);
-const portFilter = ref<'all' | 'india' | 'india-private'>('all');
+const portFilter = ref<'all' | 'india' | 'india-private'>('india');
 const mapMode = ref<MapMode>('explore');
 const cursorCoords = ref<string>('16°00′N · 062°00′E');
 const currentZoom = ref<number>(3);
@@ -445,7 +445,7 @@ function renderAtlasMarkings() {
   // Named Geographic Parallels (Equator, Tropics, Arctic Circle)
   const specialLines = [
     { lat: 0, label: 'EQUATOR · 0°', color: '#38bdf8', lngAnchors: [-28, 72, 162, 332] },
-    { lat: 23.436, label: 'TROPIC OF CANCER · 23.5°N', color: '#f59e0b', lngAnchors: [-46, 62, 148, 314] },
+    { lat: 23.436, label: 'TROPIC OF CANCER · 23.5°N', color: '#f59e0b', lngAnchors: [-46, 76, 148, 314] },
     { lat: -23.436, label: 'TROPIC OF CAPRICORN · 23.5°S', color: '#f59e0b', lngAnchors: [-22, 76, 165, 338] },
     { lat: 66.56, label: 'ARCTIC CIRCLE · 66.5°N (NSR)', color: '#7dd3fc', lngAnchors: [2, 168] },
   ];
@@ -499,6 +499,8 @@ function renderAtlasMarkings() {
   }
 }
 
+let eastLabelsEnabled = false;
+
 function renderCountryLabels() {
   if (!map || !countryLabelsLayerGroup) return;
   countryLabelsLayerGroup.clearLayers();
@@ -506,8 +508,9 @@ function renderCountryLabels() {
 
   const isLight = isLightBasemap();
   const zoom = currentZoom.value;
+  const offsets = eastLabelsEnabled ? [0, 360] : [0];
 
-  for (const offset of [0, 360]) {
+  for (const offset of offsets) {
     for (const c of ATLAS_REGION_LABELS) {
       if (zoom < (c.minZoom ?? 1)) continue;
       const lng = c.lng + offset;
@@ -606,7 +609,8 @@ function renderOceans() {
   if (!showOceanLabels.value) return;
 
   const isLight = isLightBasemap();
-  for (const offset of [0, 360]) {
+  const offsets = eastLabelsEnabled ? [0, 360] : [0];
+  for (const offset of offsets) {
     for (const label of OCEAN_LABELS) {
       const lng = label.lng + offset;
       if (lng < -180 || lng > 360) continue;
@@ -782,7 +786,48 @@ function renderPorts() {
   const zoom = currentZoom.value;
   const isCompactViewport = (mapContainer.value?.clientWidth ?? 800) < 640;
 
-  for (const port of PORTS) {
+  // Track placed screen-space labels only when zoomed in (>=4) to avoid forced DOM layout reflow at initial world load
+  const placedCoords: [number, number][] = [];
+  const placedPoints: { x: number; y: number }[] = [];
+  if (endpoints) {
+    placedCoords.push(endpoints.origin, endpoints.dest);
+    if (zoom >= 4) {
+      placedPoints.push(map.latLngToContainerPoint(endpoints.origin));
+      placedPoints.push(map.latLngToContainerPoint(endpoints.dest));
+    }
+  }
+  const activeCps = route?.chokepoints ?? [];
+  for (const cp of activeCps) {
+    const pos: [number, number] = [cp.lat, alignLngToRoute(cp.lat, cp.lng)];
+    placedCoords.push(pos);
+    if (zoom >= 4) placedPoints.push(map.latLngToContainerPoint(pos));
+  }
+  if (!drillActive.value && showChokepoints.value && zoom >= 4) {
+    for (const cp of CHOKEPOINTS) {
+      if (KEY_WORLD_GATES.has(cp.id) || zoom >= 5) {
+        placedPoints.push(map.latLngToContainerPoint([cp.lat, cp.lng]));
+      }
+    }
+  }
+
+  // Render priority: endpoints -> flagship ports -> rest so Vizhinjam/Mumbai/Chennai win placement
+  const orderedPorts = [
+    ...PORTS.filter((p) => route?.fromPort.id === p.id || route?.toPort.id === p.id),
+    ...PORTS.filter(
+      (p) =>
+        route?.fromPort.id !== p.id &&
+        route?.toPort.id !== p.id &&
+        FLAGSHIP_ATLAS_PORTS.has(p.id)
+    ),
+    ...PORTS.filter(
+      (p) =>
+        route?.fromPort.id !== p.id &&
+        route?.toPort.id !== p.id &&
+        !FLAGSHIP_ATLAS_PORTS.has(p.id)
+    ),
+  ];
+
+  for (const port of orderedPorts) {
     const isOrigin = !drillActive.value && route?.fromPort.id === port.id;
     const isDest = !drillActive.value && route?.toPort.id === port.id;
     const isEnroute = !drillActive.value && enrouteIds.has(port.id);
@@ -847,10 +892,32 @@ function renderPorts() {
         endpoints &&
         (Math.hypot(port.lat - endpoints.origin[0], port.lng - endpoints.origin[1]) < 4.0 ||
           Math.hypot(port.lat - endpoints.dest[0], port.lng - endpoints.dest[1]) < 4.0);
-      const showPermanentPortName =
+      const wantsPermanent =
         !drillActive.value &&
         !tooCloseToEndpoints &&
         ((!isCompactViewport && FLAGSHIP_ATLAS_PORTS.has(port.id) && zoom >= 3) || zoom >= 5);
+
+      let showPermanentPortName = false;
+      if (wantsPermanent) {
+        if (zoom >= 4) {
+          const pt = map.latLngToContainerPoint([port.lat, port.lng]);
+          const collides = placedPoints.some(
+            (p) => Math.abs(pt.x - p.x) < 105 && Math.abs(pt.y - p.y) < 24
+          );
+          if (!collides) {
+            showPermanentPortName = true;
+            placedPoints.push(pt);
+          }
+        } else {
+          const collides = placedCoords.some(
+            (c) => Math.hypot(port.lat - c[0], port.lng - c[1]) < 6.5
+          );
+          if (!collides) {
+            showPermanentPortName = true;
+            placedCoords.push([port.lat, port.lng]);
+          }
+        }
+      }
 
       if (!drillActive.value) {
         if (showPermanentPortName) {
@@ -922,7 +989,7 @@ function renderMeasure() {
   }
 }
 
-function renderRoute(fitBounds = true) {
+function renderRoute(fitBounds = true, animateBounds = true) {
   if (!map || !routeLayerGroup) return;
   routeLayerGroup.clearLayers();
   const route = computedRoute.value;
@@ -974,7 +1041,7 @@ function renderRoute(fitBounds = true) {
       paddingTopLeft: [70, 55],
       paddingBottomRight: [70, 55],
       maxZoom: 5,
-      animate: true,
+      animate: animateBounds,
     });
   }
 
@@ -1021,14 +1088,6 @@ onMounted(async () => {
     cursorCoords.value = `${latStr} · ${lngStr}`;
   });
 
-  map.on('zoomend', () => {
-    if (!map) return;
-    currentZoom.value = map.getZoom();
-    renderCountryLabels();
-    renderChokepoints();
-    renderPorts();
-  });
-
   map.on('click', (e: any) => {
     if (mapMode.value !== 'measure') return;
     if (measurePts.value.length >= 2) measurePts.value = [];
@@ -1036,32 +1095,69 @@ onMounted(async () => {
     renderMeasure();
   });
 
-  const { default: worldAtlas } = await import('world-atlas/countries-50m.json');
-  const countriesGeoJson = feature(worldAtlas as any, (worldAtlas as any).objects.countries);
-  landLayer = L.geoJSON(countriesGeoJson as any, {
+  // Start with lightweight 110m vector coast for fast first interaction, then upgrade to crisp 50m on zoom >= 4 or pan
+  const { default: atlas110 } = await import('world-atlas/countries-110m.json');
+  if (!map) return;
+
+  let activeGeoJson = feature(atlas110 as any, (atlas110 as any).objects.countries) as any;
+  let upgraded50m = false;
+  let upgrading50m = false;
+  let westWrapAdded = false;
+  let eastWrapAdded = false;
+
+  landLayer = L.geoJSON(activeGeoJson, {
     style: (feat: any) => styleCountryFeature(feat),
     interactive: false,
   }).addTo(map);
 
-  updateTileLayer();
-  renderRoute(true);
-  renderOceans();
-
-  let westWrapAdded = false;
-  let eastWrapAdded = false;
   const ensureWorldWrap = () => {
     if (!map || !landLayer) return;
     const b = map.getBounds();
     if (!westWrapAdded && b.getWest() < -155) {
       westWrapAdded = true;
-      landLayer.addData(shiftGeoJsonLng(countriesGeoJson, -360) as any);
+      landLayer.addData(shiftGeoJsonLng(activeGeoJson, -360) as any);
     }
     if (!eastWrapAdded && b.getEast() > 155) {
       eastWrapAdded = true;
-      landLayer.addData(shiftGeoJsonLng(countriesGeoJson, 360) as any);
+      landLayer.addData(shiftGeoJsonLng(activeGeoJson, 360) as any);
+      if (!eastLabelsEnabled) {
+        eastLabelsEnabled = true;
+        renderCountryLabels();
+        renderOceans();
+      }
     }
   };
+
+  const upgradeTo50m = async () => {
+    if (upgraded50m || upgrading50m || !map || !landLayer) return;
+    upgrading50m = true;
+    const { default: atlas50 } = await import('world-atlas/countries-50m.json');
+    if (!map || !landLayer) return;
+    upgraded50m = true;
+    activeGeoJson = feature(atlas50 as any, (atlas50 as any).objects.countries) as any;
+    westWrapAdded = false;
+    eastWrapAdded = false;
+    landLayer.clearLayers();
+    landLayer.addData(activeGeoJson);
+    landLayer.setStyle((feat: any) => styleCountryFeature(feat));
+    ensureWorldWrap();
+  };
+
+  map.on('zoomend', () => {
+    if (!map) return;
+    currentZoom.value = map.getZoom();
+    if (currentZoom.value >= 4) void upgradeTo50m();
+    renderCountryLabels();
+    renderChokepoints();
+    renderPorts();
+  });
+
   map.on('moveend', ensureWorldWrap);
+  map.once('dragstart', () => void upgradeTo50m());
+
+  updateTileLayer();
+  renderRoute(true, false);
+  renderOceans();
   ensureWorldWrap();
 
   wrapTimer = setTimeout(() => {
@@ -1632,7 +1728,7 @@ watch(mapStyle, () => {
     </div>
 
     <!-- Canals Comparison Section (Suez vs Panama vs Kiel vs Corinth) -->
-    <section class="rounded-2xl border border-amber-400/20 bg-[#0b1628]/90 p-4 sm:p-6 space-y-5">
+    <section style="content-visibility: auto; contain-intrinsic-size: 1px 420px;" class="rounded-2xl border border-amber-400/20 bg-[#0b1628]/90 p-4 sm:p-6 space-y-5">
       <div>
         <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Canals &amp; Artificial Waterways</span>
         <h2 class="text-lg sm:text-xl font-bold text-white mt-0.5">
@@ -1714,7 +1810,7 @@ watch(mapStyle, () => {
     </section>
 
     <!-- India 2026 & Global Ports Quick Reference Directory -->
-    <section class="rounded-2xl border border-sky-400/20 bg-[#0b1628]/80 p-4 sm:p-6">
+    <section style="content-visibility: auto; contain-intrinsic-size: 1px 900px;" class="rounded-2xl border border-sky-400/20 bg-[#0b1628]/80 p-4 sm:p-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
         <div>
           <h2 class="text-lg font-bold text-white flex items-center gap-2">

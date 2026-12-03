@@ -4,10 +4,6 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   integrations: [vue()],
-  prefetch: {
-    prefetchAll: true,
-    defaultStrategy: 'viewport',
-  },
   vite: {
     plugins: [tailwindcss()],
     build: {

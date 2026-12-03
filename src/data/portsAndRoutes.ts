@@ -1465,7 +1465,7 @@ export const ATLAS_REGION_LABELS: AtlasCountryLabel[] = [
 
 export const ATLAS_QUICK_REGIONS: AtlasQuickRegion[] = [
   { id: 'world', label: 'World Atlas', lat: 16, lng: 48, zoom: 2 },
-  { id: 'india', label: 'India & IOR', lat: 14.5, lng: 79.5, zoom: 5 },
+  { id: 'india', label: 'India & IOR', lat: 14.5, lng: 81.5, zoom: 5 },
   { id: 'suez', label: 'Red Sea & Suez', lat: 22.0, lng: 37.5, zoom: 5 },
   { id: 'hormuz', label: 'Persian Gulf & Hormuz', lat: 26.0, lng: 55.0, zoom: 6 },
   { id: 'malacca', label: 'Malacca & SCS', lat: 4.0, lng: 105.0, zoom: 5 },
