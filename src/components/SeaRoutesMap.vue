@@ -244,6 +244,15 @@ function focusOnCoords(lat: number, lng: number, zoom = 6) {
 }
 
 function shortPortLabel(port: PortInfo): string {
+  const shortAliases: Record<string, string> = {
+    kolkata: 'Kolkata (SMP)',
+    jnpa: 'JNPA (Nhava Sheva)',
+    tuticorin: 'Tuticorin (VOC)',
+    kandla: 'Kandla (Deendayal)',
+    ennore: 'Ennore (Kamarajar)',
+    galathea: 'Galathea Bay',
+  };
+  if (shortAliases[port.id]) return shortAliases[port.id]!;
   return port.name
     .replace(/^Port of\s+/i, '')
     .replace(/\s*\([^)]*\)/g, '')
@@ -668,18 +677,59 @@ const KEY_WORLD_GATES = new Set([
   'magellan',
 ]);
 
+let lastPlacedGatePoints: { x: number; y: number }[] = [];
+
+function isLabelInsideSafeFrame(
+  pt: { x: number; y: number },
+  size: { x: number; y: number },
+  dir: 'left' | 'right' | 'top' | 'bottom'
+): boolean {
+  const estLeft = dir === 'left' ? pt.x - 88 : dir === 'right' ? pt.x : pt.x - 42;
+  const estRight = dir === 'right' ? pt.x + 88 : dir === 'left' ? pt.x : pt.x + 42;
+  const estTop = dir === 'top' ? pt.y - 28 : pt.y - 12;
+  const estBottom = dir === 'bottom' ? pt.y + 28 : pt.y + 12;
+
+  // Keep permanent badges inside map bounds so tooltips don't clip off-canvas
+  if (estLeft < 8 || estRight > size.x - 8 || estTop < 22 || estBottom > size.y - 24) {
+    return false;
+  }
+  // Clear top-left +/- zoom buttons (~46x76 box)
+  if (estLeft < 52 && estTop < 78) {
+    return false;
+  }
+  // Clear bottom-right coordinate/zoom readout pill
+  if (estRight > size.x - 190 && estBottom > size.y - 40) {
+    return false;
+  }
+  return true;
+}
+
 function renderChokepoints() {
   if (!map || !chokepointsLayerGroup) return;
   chokepointsLayerGroup.clearLayers();
+  lastPlacedGatePoints = [];
 
   const route = computedRoute.value;
   const activeCpIds = new Set(route?.chokepoints.map((c) => c.id) ?? []);
   const endpoints = getUnwrappedEndpoints();
   const isCompactViewport = (mapContainer.value?.clientWidth ?? 800) < 640;
   const zoom = currentZoom.value;
+  const mapSize = map.getSize();
+
+  const placedGatePts: { x: number; y: number }[] = [];
+  if (zoom >= 4 && endpoints) {
+    placedGatePts.push(map.latLngToContainerPoint(endpoints.origin));
+    placedGatePts.push(map.latLngToContainerPoint(endpoints.dest));
+  }
+
+  // Prioritize active route chokepoints before global atlas gates so route labels always win
+  const orderedChokepoints = [
+    ...CHOKEPOINTS.filter((c) => activeCpIds.has(c.id)),
+    ...CHOKEPOINTS.filter((c) => !activeCpIds.has(c.id)),
+  ];
 
   let activeIdx = 0;
-  for (const cp of CHOKEPOINTS) {
+  for (const cp of orderedChokepoints) {
     const isOnRoute = activeCpIds.has(cp.id) && !drillActive.value;
     if (!showChokepoints.value && !isOnRoute) continue;
 
@@ -696,6 +746,8 @@ function renderChokepoints() {
         ? 'left'
         : cp.id === 'hormuz'
         ? 'top'
+        : cp.id === 'nine-degree'
+        ? 'bottom'
         : activeIdx % 2 === 0
         ? 'top'
         : 'bottom';
@@ -719,14 +771,29 @@ function renderChokepoints() {
       title: cp.name,
       zIndexOffset: isOnRoute ? 700 : 250,
     });
-    const showPermRoute =
+    let showPermRoute =
       isOnRoute && !tooCloseToEndpoint && (!isCompactViewport || cp.id !== 'babel');
-    const showAtlasGateBadge =
+    let showAtlasGateBadge =
       !drillActive.value &&
       !isOnRoute &&
       showChokepoints.value &&
       !tooCloseToEndpoint &&
       ((!isCompactViewport && KEY_WORLD_GATES.has(cp.id)) || zoom >= 5);
+
+    if (showPermRoute || showAtlasGateBadge) {
+      const pt = map.latLngToContainerPoint([cp.lat, lng]);
+      const inFrame = isLabelInsideSafeFrame(pt, mapSize, dir);
+      const collides =
+        zoom >= 4 &&
+        placedGatePts.some((p) => Math.abs(pt.x - p.x) < 135 && Math.abs(pt.y - p.y) < 28);
+
+      if ((!inFrame || collides) && !showPermRoute) {
+        showAtlasGateBadge = false;
+      } else if (showPermRoute || showAtlasGateBadge) {
+        placedGatePts.push(pt);
+        lastPlacedGatePoints.push(pt);
+      }
+    }
 
     if (showPermRoute) {
       marker.bindTooltip(
@@ -784,11 +851,12 @@ function renderPorts() {
   const endpoints = getUnwrappedEndpoints();
   const originOnRight = endpoints ? endpoints.origin[1] >= endpoints.dest[1] : true;
   const zoom = currentZoom.value;
+  const mapSize = map.getSize();
   const isCompactViewport = (mapContainer.value?.clientWidth ?? 800) < 640;
 
   // Track placed screen-space labels only when zoomed in (>=4) to avoid forced DOM layout reflow at initial world load
   const placedCoords: [number, number][] = [];
-  const placedPoints: { x: number; y: number }[] = [];
+  const placedPoints: { x: number; y: number }[] = zoom >= 4 ? [...lastPlacedGatePoints] : [];
   if (endpoints) {
     placedCoords.push(endpoints.origin, endpoints.dest);
     if (zoom >= 4) {
@@ -801,13 +869,6 @@ function renderPorts() {
     const pos: [number, number] = [cp.lat, alignLngToRoute(cp.lat, cp.lng)];
     placedCoords.push(pos);
     if (zoom >= 4) placedPoints.push(map.latLngToContainerPoint(pos));
-  }
-  if (!drillActive.value && showChokepoints.value && zoom >= 4) {
-    for (const cp of CHOKEPOINTS) {
-      if (KEY_WORLD_GATES.has(cp.id) || zoom >= 5) {
-        placedPoints.push(map.latLngToContainerPoint([cp.lat, cp.lng]));
-      }
-    }
   }
 
   // Render priority: endpoints -> flagship ports -> rest so Vizhinjam/Mumbai/Chennai win placement
@@ -897,24 +958,27 @@ function renderPorts() {
         !tooCloseToEndpoints &&
         ((!isCompactViewport && FLAGSHIP_ATLAS_PORTS.has(port.id) && zoom >= 3) || zoom >= 5);
 
+      const portDir: 'left' | 'right' = port.coast === 'W' ? 'left' : 'right';
       let showPermanentPortName = false;
       if (wantsPermanent) {
-        if (zoom >= 4) {
-          const pt = map.latLngToContainerPoint([port.lat, port.lng]);
-          const collides = placedPoints.some(
-            (p) => Math.abs(pt.x - p.x) < 105 && Math.abs(pt.y - p.y) < 24
-          );
-          if (!collides) {
-            showPermanentPortName = true;
-            placedPoints.push(pt);
-          }
-        } else {
-          const collides = placedCoords.some(
-            (c) => Math.hypot(port.lat - c[0], port.lng - c[1]) < 6.5
-          );
-          if (!collides) {
-            showPermanentPortName = true;
-            placedCoords.push([port.lat, port.lng]);
+        const pt = map.latLngToContainerPoint([port.lat, port.lng]);
+        if (isLabelInsideSafeFrame(pt, mapSize, portDir)) {
+          if (zoom >= 4) {
+            const collides = placedPoints.some(
+              (p) => Math.abs(pt.x - p.x) < 105 && Math.abs(pt.y - p.y) < 24
+            );
+            if (!collides) {
+              showPermanentPortName = true;
+              placedPoints.push(pt);
+            }
+          } else {
+            const collides = placedCoords.some(
+              (c) => Math.hypot(port.lat - c[0], port.lng - c[1]) < 6.5
+            );
+            if (!collides) {
+              showPermanentPortName = true;
+              placedCoords.push([port.lat, port.lng]);
+            }
           }
         }
       }
@@ -925,9 +989,9 @@ function renderPorts() {
             `<span>${shortPortLabel(port)}</span>`,
             {
               permanent: true,
-              direction: port.coast === 'W' ? 'left' : 'right',
+              direction: portDir,
               className: 'atlas-port-badge',
-              offset: port.coast === 'W' ? [-6, 0] : [6, 0],
+              offset: portDir === 'left' ? [-6, 0] : [6, 0],
             }
           );
         } else {
