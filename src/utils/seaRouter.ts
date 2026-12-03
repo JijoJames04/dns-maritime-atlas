@@ -1,5 +1,6 @@
 import {
   CHOKEPOINTS,
+  PORT_APPROACHES,
   PORTS,
   SEA_EDGES,
   SEA_NODES,
@@ -277,28 +278,36 @@ export function computeSeaRoute(
     .map((id) => nodeMap.get(id))
     .filter((n): n is SeaNode => Boolean(n));
 
+  const fromApproach = PORT_APPROACHES[fromPort.id] ?? [];
+  const toApproach = [...(PORT_APPROACHES[toPort.id] ?? [])].reverse();
+
   const fullPoints: [number, number][] = [
     [fromPort.lat, fromPort.lng],
+    ...fromApproach,
     ...nodePath.map((n): [number, number] => [n.lat, n.lng]),
+    ...toApproach,
     [toPort.lat, toPort.lng],
   ];
 
   // Build legs
   const legs: RouteLeg[] = [];
   let totalNm = 0;
+  const nodeStartIdx = 1 + fromApproach.length;
+  const nodeEndIdx = nodeStartIdx + nodePath.length;
   for (let i = 1; i < fullPoints.length; i++) {
     const a = fullPoints[i - 1]!;
     const b = fullPoints[i]!;
     const nm = haversineNm(a[0], a[1], b[0], b[1]);
     totalNm += nm;
 
-    const wp = nodePath[i - 1];
-    const seaBody =
-      i === 1
-        ? `Approach ${fromPort.name}`
-        : i === fullPoints.length - 1
-        ? `Approach ${toPort.name}`
-        : wp?.seaBody ?? combined.edgeSeas[i - 2] ?? 'Open Ocean';
+    const isOriginApproach = i <= nodeStartIdx;
+    const isDestApproach = i >= nodeEndIdx;
+    const wp = !isOriginApproach && !isDestApproach ? nodePath[i - nodeStartIdx] : undefined;
+    const seaBody = isOriginApproach
+      ? `Approach ${fromPort.name}`
+      : isDestApproach
+      ? `Approach ${toPort.name}`
+      : wp?.seaBody ?? combined.edgeSeas[i - nodeStartIdx - 1] ?? 'Open Ocean';
 
     const cp = wp?.chokepointId ? chokepointMap.get(wp.chokepointId) : undefined;
     legs.push({ from: a, to: b, nm, seaBody, chokepoint: cp });
