@@ -745,6 +745,7 @@ onMounted(async () => {
 
   const tempVec = new THREE.Vector3();
   const clock = new THREE.Clock();
+  const prevVisibleIds = new Set<string>();
 
   const renderFrame = () => {
     renderScheduled = false;
@@ -805,7 +806,7 @@ onMounted(async () => {
           };
         });
 
-        // Prevent overlapping 2D overlay buttons so touch targets always maintain >= 24px spacing
+        // Prevent overlapping 2D overlay buttons with hysteresis so boundary pins do not flicker
         const accepted: { x: number; y: number; hw: number; hh: number }[] = [];
         const selectedPin = rawPins.find((pin) => pin.visible && pin.id === selectedPart.value.id);
         if (selectedPin) {
@@ -813,14 +814,19 @@ onMounted(async () => {
         }
         for (const pin of rawPins) {
           if (!pin.visible || pin.id === selectedPart.value.id) continue;
+          const pad = prevVisibleIds.has(pin.id) ? 10 : 18;
           const collides = accepted.some(
-            (a) => Math.abs(pin.x - a.x) < a.hw + 14 && Math.abs(pin.y - a.y) < a.hh + 14
+            (a) => Math.abs(pin.x - a.x) < a.hw + pad && Math.abs(pin.y - a.y) < a.hh + pad
           );
           if (collides) {
             pin.visible = false;
           } else {
             accepted.push({ x: pin.x, y: pin.y, hw: 14, hh: 14 });
           }
+        }
+        prevVisibleIds.clear();
+        for (const pin of rawPins) {
+          if (pin.visible) prevVisibleIds.add(pin.id);
         }
         projectedPins.value = rawPins;
       }
@@ -1054,25 +1060,30 @@ watch(showLabels, () => scheduleRender());
             <div ref="canvasHost" class="w-full h-full cursor-grab active:cursor-grabbing"></div>
 
             <template v-if="showLabels">
-              <button
+              <div
                 v-for="pin in projectedPins"
                 v-show="pin.visible"
                 :key="pin.id"
-                type="button"
-                :title="pin.name"
-                @click="selectPart(visibleShipParts.find((p) => p.id === pin.id)!)"
                 :style="{ transform: `translate3d(${pin.x.toFixed(1)}px, ${pin.y.toFixed(1)}px, 0) translate(-50%, -50%)` }"
-                class="absolute left-0 top-0 rounded-full font-bold whitespace-nowrap border transition-transform hover:scale-110 shadow-lg"
-                :class="
-                  selectedPart.id === pin.id && !partDrillActive
-                    ? 'px-2.5 py-1 text-[11px] bg-sky-500 text-slate-950 border-white z-20'
-                    : pin.isInternal
-                    ? 'w-6 h-6 flex items-center justify-center text-[10px] bg-emerald-950/90 text-emerald-300 border-emerald-400/60 z-10'
-                    : 'w-6 h-6 flex items-center justify-center text-[10px] bg-[#050c17]/90 text-sky-200 border-sky-400/50 z-10'
-                "
+                class="absolute left-0 top-0 pointer-events-none"
+                :class="selectedPart.id === pin.id && !partDrillActive ? 'z-20' : 'z-10'"
               >
-                {{ selectedPart.id === pin.id && !partDrillActive ? `${pin.num} · ${pin.name}` : pin.num }}
-              </button>
+                <button
+                  type="button"
+                  :title="pin.name"
+                  @click="selectPart(visibleShipParts.find((p) => p.id === pin.id)!)"
+                  class="pointer-events-auto rounded-full font-bold whitespace-nowrap border transition-[transform,background-color,border-color] duration-150 hover:scale-110 shadow-lg"
+                  :class="
+                    selectedPart.id === pin.id && !partDrillActive
+                      ? 'px-2.5 py-1 text-[11px] bg-sky-500 text-slate-950 border-white'
+                      : pin.isInternal
+                      ? 'w-6 h-6 flex items-center justify-center text-[10px] bg-emerald-950/90 text-emerald-300 border-emerald-400/60'
+                      : 'w-6 h-6 flex items-center justify-center text-[10px] bg-[#050c17]/90 text-sky-200 border-sky-400/50'
+                  "
+                >
+                  {{ selectedPart.id === pin.id && !partDrillActive ? `${pin.num} · ${pin.name}` : pin.num }}
+                </button>
+              </div>
             </template>
           </div>
 
