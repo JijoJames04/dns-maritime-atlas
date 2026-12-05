@@ -6,9 +6,9 @@ import {
   CheckCircle2,
   HelpCircle,
   Landmark,
-  RotateCcw,
   Search,
   ShieldCheck,
+  Shuffle,
   Sparkles,
   XCircle,
 } from 'lucide-vue-next';
@@ -62,11 +62,105 @@ const quizCategories = [
   'Ship & Safety',
 ];
 
-const filteredQuestions = computed(() =>
-  selectedTopic.value === 'All'
-    ? DNS_QUIZ_QUESTIONS
-    : DNS_QUIZ_QUESTIONS.filter((q) => q.category === selectedTopic.value)
-);
+const topicPoolCategories = quizCategories.slice(1);
+const SET_SIZE_ALL = 15;
+const SET_SIZE_TOPIC = 9;
+const STORAGE_SEEN_KEY = 'dns_quiz_seen_ids';
+const STORAGE_SET_KEY = 'dns_quiz_set_num';
+
+const setNumber = ref<number>(1);
+const seenCount = ref<number>(0);
+
+function shuffleArray<T>(items: T[]): T[] {
+  const arr = [...items];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j]!, arr[i]!];
+  }
+  return arr;
+}
+
+function withShuffledOptions(q: DnsQuestion): DnsQuestion {
+  const indexed = q.options.map((text, idx) => ({ text, isCorrect: idx === q.correctIndex }));
+  const mixed = shuffleArray(indexed);
+  return {
+    ...q,
+    options: mixed.map((o) => o.text),
+    correctIndex: mixed.findIndex((o) => o.isCorrect),
+  };
+}
+
+function getDeterministicInitialSet(): DnsQuestion[] {
+  const picked: DnsQuestion[] = [];
+  for (const cat of topicPoolCategories) {
+    picked.push(...DNS_QUIZ_QUESTIONS.filter((q) => q.category === cat).slice(0, 3));
+  }
+  return picked.slice(0, SET_SIZE_ALL);
+}
+
+function readSeenIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(STORAGE_SEEN_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? new Set(parsed.filter((x) => typeof x === 'string')) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function writeSeenIds(seen: Set<string>) {
+  seenCount.value = Math.min(seen.size, DNS_QUIZ_QUESTIONS.length);
+  try {
+    localStorage.setItem(STORAGE_SEEN_KEY, JSON.stringify([...seen]));
+  } catch {}
+}
+
+function drawRotatingSet(topic: string): DnsQuestion[] {
+  const seen = readSeenIds();
+  const prevFirstId = activeQuestionSet.value[0]?.id;
+
+  const pickFromPool = (pool: DnsQuestion[], count: number): DnsQuestion[] => {
+    const unseen = shuffleArray(pool.filter((q) => !seen.has(q.id)));
+    if (unseen.length >= count) {
+      return unseen.slice(0, count);
+    }
+    const alreadySeen = shuffleArray(pool.filter((q) => seen.has(q.id)));
+    return [...unseen, ...alreadySeen].slice(0, count);
+  };
+
+  let drawn: DnsQuestion[];
+  if (topic === 'All') {
+    const perCat = Math.floor(SET_SIZE_ALL / topicPoolCategories.length);
+    const mixed: DnsQuestion[] = [];
+    for (const cat of topicPoolCategories) {
+      mixed.push(...pickFromPool(DNS_QUIZ_QUESTIONS.filter((q) => q.category === cat), perCat));
+    }
+    drawn = shuffleArray(mixed);
+  } else {
+    const catPool = DNS_QUIZ_QUESTIONS.filter((q) => q.category === topic);
+    drawn = pickFromPool(catPool, Math.min(SET_SIZE_TOPIC, catPool.length));
+  }
+
+  // Ensure the first question differs from the previous set's opener when possible
+  if (drawn.length > 1 && prevFirstId && drawn[0]?.id === prevFirstId) {
+    drawn = [...drawn.slice(1), drawn[0]!];
+  }
+
+  // Record drawn questions and cycle cleanly once full bank is covered
+  for (const q of drawn) seen.add(q.id);
+  if (seen.size >= DNS_QUIZ_QUESTIONS.length) {
+    const wrapped = new Set(drawn.map((q) => q.id));
+    writeSeenIds(wrapped);
+  } else {
+    writeSeenIds(seen);
+  }
+
+  return drawn.map(withShuffledOptions);
+}
+
+const activeQuestionSet = ref<DnsQuestion[]>(getDeterministicInitialSet());
+const filteredQuestions = computed(() => activeQuestionSet.value);
 
 const currentQuestion = computed<DnsQuestion | undefined>(
   () => filteredQuestions.value[currentIdx.value]
@@ -114,7 +208,12 @@ function finishQuiz() {
   } catch {}
 }
 
-function resetQuiz() {
+function rotateQuestionSet(topic = selectedTopic.value) {
+  activeQuestionSet.value = drawRotatingSet(topic);
+  setNumber.value++;
+  try {
+    localStorage.setItem(STORAGE_SET_KEY, String(setNumber.value));
+  } catch {}
   answers.value = {};
   currentIdx.value = 0;
   streak.value = 0;
@@ -122,9 +221,13 @@ function resetQuiz() {
   showReview.value = false;
 }
 
+function resetQuiz() {
+  rotateQuestionSet(selectedTopic.value);
+}
+
 function changeTopic(cat: string) {
   selectedTopic.value = cat;
-  resetQuiz();
+  rotateQuestionSet(cat);
 }
 
 function handleKeydown(e: KeyboardEvent) {
@@ -145,7 +248,11 @@ onMounted(() => {
     bestPortStreak.value = Number(localStorage.getItem('dns_best_port_streak') || '0');
     bestShipDrill.value = Number(localStorage.getItem('dns_best_ship_drill') || '0');
     attempts.value = Number(localStorage.getItem('dns_quiz_attempts') || '0');
+    const savedSet = Number(localStorage.getItem(STORAGE_SET_KEY) || '0');
+    setNumber.value = savedSet;
   } catch {}
+  // Deal a freshly rotated question set automatically on each visit without SSR hydration mismatch
+  rotateQuestionSet('All');
   window.addEventListener('keydown', handleKeydown);
 });
 
@@ -183,7 +290,7 @@ onBeforeUnmount(() => {
         :class="activeTab === 'quiz' ? 'bg-sky-500/20 border-sky-400/50 text-sky-200' : 'bg-slate-900/70 border-slate-700 text-slate-300 hover:text-white'"
       >
         <Award class="w-4 h-4" />
-        DNS Quiz ({{ DNS_QUIZ_QUESTIONS.length }} Qs) &amp; Rapid-Fire
+        DNS Quiz ({{ DNS_QUIZ_QUESTIONS.length }}-Q Bank) &amp; Rapid-Fire
       </button>
     </div>
 
@@ -345,7 +452,7 @@ onBeforeUnmount(() => {
       </section>
     </div>
 
-    <!-- TAB 3: 35-QUESTION QUIZ & RAPID-FIRE INTERVIEW Q&A -->
+    <!-- TAB 3: ROTATING DNS QUIZ BANK & RAPID-FIRE INTERVIEW Q&A -->
     <div v-show="activeTab === 'quiz'" class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
       <div class="xl:col-span-8 space-y-4">
         <!-- Topic Bar -->
@@ -362,15 +469,31 @@ onBeforeUnmount(() => {
               {{ cat }}
             </button>
           </div>
-          <span class="text-[11px] font-mono text-slate-400">Keys 1–4 answer · Enter advances</span>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span class="text-[11px] font-mono text-slate-400 hidden sm:inline">Keys 1–4 answer · Enter advances</span>
+            <button
+              type="button"
+              @click="rotateQuestionSet()"
+              class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-amber-400/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 inline-flex items-center gap-1.5 transition-colors"
+              title="Deal a fresh non-repeating question set"
+            >
+              <Shuffle class="w-3.5 h-3.5" />
+              New Question Set
+            </button>
+          </div>
         </div>
 
         <!-- Question Card -->
         <div v-if="!showSummary && currentQuestion" class="rounded-2xl border border-sky-400/25 bg-[#0b1628] p-5 sm:p-6 space-y-4 shadow-2xl">
           <div class="flex items-center justify-between gap-2 text-xs font-mono">
-            <span class="px-2.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-400/30">
-              {{ currentQuestion.category }}
-            </span>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-400/30">
+                {{ currentQuestion.category }}
+              </span>
+              <span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 border border-sky-400/30">
+                Set #{{ setNumber }}
+              </span>
+            </div>
             <span class="text-slate-400">
               Question {{ currentIdx + 1 }} / {{ filteredQuestions.length }}
             </span>
@@ -447,9 +570,9 @@ onBeforeUnmount(() => {
             Accuracy: {{ Math.round((quizStats.correct / Math.max(1, quizStats.total)) * 100) }}%
           </p>
           <div class="flex flex-wrap justify-center gap-3">
-            <button type="button" @click="resetQuiz" class="px-4 py-2 rounded-xl bg-sky-500 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5">
-              <RotateCcw class="w-4 h-4" />
-              Retake Quiz
+            <button type="button" @click="resetQuiz" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1.5 transition-colors">
+              <Shuffle class="w-4 h-4" />
+              New Question Set →
             </button>
             <button type="button" @click="showReview = !showReview" class="px-4 py-2 rounded-xl bg-slate-800 text-white border border-slate-600 text-xs font-semibold">
               {{ showReview ? 'Hide Review' : 'Review All Answers' }}
@@ -481,9 +604,13 @@ onBeforeUnmount(() => {
             <span class="text-slate-400">Best 3D Ship-Part Drill</span>
             <strong class="font-mono text-sky-300">{{ bestShipDrill ? `${bestShipDrill}/8` : '—' }}</strong>
           </div>
-          <div class="flex justify-between py-1.5">
+          <div class="flex justify-between py-1.5 border-b border-slate-800">
             <span class="text-slate-400">Quiz Attempts</span>
             <strong class="font-mono text-white">{{ attempts }}</strong>
+          </div>
+          <div class="flex justify-between py-1.5">
+            <span class="text-slate-400">Bank Coverage</span>
+            <strong class="font-mono text-violet-300">{{ seenCount }} / {{ DNS_QUIZ_QUESTIONS.length }} Qs</strong>
           </div>
           <div class="rounded-xl bg-amber-500/10 border border-amber-400/25 p-3 text-[11px] text-amber-100 mt-2">
             <strong class="text-amber-300 block mb-0.5">DNS Answer Format</strong>
