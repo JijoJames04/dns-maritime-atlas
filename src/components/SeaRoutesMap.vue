@@ -262,6 +262,7 @@ function shortPortLabel(port: PortInfo): string {
 }
 
 function shortChokepointLabel(name: string): string {
+  if (/^palk strait/i.test(name)) return 'Palk Strait';
   return name
     .replace(/^Strait of\s+/i, '')
     .replace(/\s*\([^)]*\)/g, '')
@@ -741,13 +742,14 @@ function renderChokepoints() {
     if (!showChokepoints.value && !isOnRoute) continue;
 
     const lng = isOnRoute ? alignLngToRoute(cp.lat, cp.lng) : cp.lng;
+    const endpointDistLimit = zoom >= 4 ? 1.8 : 4.5;
     const tooCloseToEndpoint =
       endpoints &&
-      (Math.hypot(cp.lat - endpoints.origin[0], lng - endpoints.origin[1]) < 4.5 ||
-        Math.hypot(cp.lat - endpoints.dest[0], lng - endpoints.dest[1]) < 4.5);
+      (Math.hypot(cp.lat - endpoints.origin[0], lng - endpoints.origin[1]) < endpointDistLimit ||
+        Math.hypot(cp.lat - endpoints.dest[0], lng - endpoints.dest[1]) < endpointDistLimit);
 
     const dir =
-      cp.id === 'babel'
+      cp.id === 'babel' || cp.id === 'palk-strait'
         ? 'right'
         : cp.id === 'suez'
         ? 'left'

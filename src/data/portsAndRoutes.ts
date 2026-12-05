@@ -35,7 +35,7 @@ export interface ChokepointInfo {
   tradeSharePct: number;
   bypass: string;
   significance: string;
-  nodeId: string;
+  nodeId?: string;
 }
 
 export interface OceanLabel {
@@ -1327,18 +1327,31 @@ export const CHOKEPOINTS: ChokepointInfo[] = [
     nodeId: 'wp-cape-horn',
   },
   {
-    id: 'palk-strait',
+    id: 'dondra-head',
     name: 'Dondra Head (Palk Strait Bypass)',
-    type: 'Strait',
+    type: 'Cape',
     lat: 5.55,
     lng: 80.6,
     connects: 'Arabian Sea ↔ Bay of Bengal (South of Sri Lanka)',
-    bordering: 'Sri Lanka · Shallow Adam’s Bridge to North',
-    widthOrLength: 'Open south of Sri Lanka',
+    bordering: 'Sri Lanka South Coast (Bypassing Shallow Palk Strait)',
+    widthOrLength: 'Deep-sea East–West mainline south of Sri Lanka',
     tradeSharePct: 14,
-    bypass: 'Shallow Palk Strait forces ocean ships south',
-    significance: 'Shallow Adam’s Bridge in Palk Strait prevents ocean-going ships passing between India and Sri Lanka.',
+    bypass: 'Main ocean bypass around shallow Palk Strait / Adam’s Bridge',
+    significance: 'East–West Indian Ocean mainline rounding southern Sri Lanka because shallow Adam’s Bridge blocks transit between India and Sri Lanka.',
     nodeId: 'wp-dondra',
+  },
+  {
+    id: 'palk-strait',
+    name: 'Palk Strait (India–Sri Lanka Barrier)',
+    type: 'Strait',
+    lat: 9.95,
+    lng: 79.68,
+    connects: 'Bay of Bengal ↔ Palk Bay (Unnavigable for Ocean Ships)',
+    bordering: 'Tamil Nadu (Point Calimere, India) ↔ Jaffna (Sri Lanka)',
+    widthOrLength: '53–80 km wide · Adam’s Bridge shoals < 3–10 m deep',
+    tradeSharePct: 0,
+    bypass: 'Dondra Head (South Sri Lanka Mainline)',
+    significance: 'Channel between Tamil Nadu and northern Sri Lanka; shallow coral reefs at Adam’s Bridge (9.1°N) bar ocean-going merchant ships, forcing traffic south past Dondra Head.',
   },
   {
     id: 'nine-degree',
@@ -1538,7 +1551,7 @@ export const SEA_NODES: SeaNode[] = [
   { id: 'wp-tuticorin', name: 'Gulf of Mannar (Tuticorin)', lat: 8.55, lng: 78.3, seaBody: 'Gulf of Mannar' },
   { id: 'wp-colombo', name: 'Off Colombo', lat: 6.95, lng: 79.65, seaBody: 'Laccadive Sea' },
   { id: 'wp-galle', name: 'Off Galle (SW Sri Lanka)', lat: 5.75, lng: 79.92, seaBody: 'Indian Ocean' },
-  { id: 'wp-dondra', name: 'Dondra Head (South Sri Lanka)', lat: 5.55, lng: 80.6, seaBody: 'Indian Ocean', chokepointId: 'palk-strait' },
+  { id: 'wp-dondra', name: 'Dondra Head (South Sri Lanka)', lat: 5.55, lng: 80.6, seaBody: 'Indian Ocean', chokepointId: 'dondra-head' },
   { id: 'wp-hambantota-east', name: 'Off Great Basses (SE Sri Lanka)', lat: 6.1, lng: 82.05, seaBody: 'Indian Ocean' },
   { id: 'wp-trinco-east', name: 'Off Trincomalee (East Sri Lanka)', lat: 8.6, lng: 82.1, seaBody: 'Bay of Bengal' },
   { id: 'wp-karaikal', name: 'Off Karaikal', lat: 10.85, lng: 80.15, seaBody: 'Bay of Bengal' },
