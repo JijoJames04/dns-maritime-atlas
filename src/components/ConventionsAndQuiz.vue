@@ -59,11 +59,13 @@ const quizCategories = [
   'Ports & Straits',
   'Conventions & Bodies',
   'Lights & COLREGs',
+  'Ship Types & Cargo',
+  'Buoys, Signals & Met',
   'Ship & Safety',
 ];
 
 const topicPoolCategories = quizCategories.slice(1);
-const SET_SIZE_ALL = 15;
+const SET_SIZE_ALL = 21;
 const SET_SIZE_TOPIC = 9;
 const STORAGE_SEEN_KEY = 'dns_quiz_seen_ids';
 const STORAGE_SET_KEY = 'dns_quiz_set_num';
